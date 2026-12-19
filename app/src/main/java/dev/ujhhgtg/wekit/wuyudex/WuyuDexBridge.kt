@@ -7,6 +7,7 @@ import dev.ujhhgtg.wekit.wuyudex.result.*
 import java.io.Closeable
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.zip.ZipFile
 
@@ -108,11 +109,60 @@ class WuyuDexBridge private constructor(private var readers: List<DexReader>, pr
         temporaryFiles.forEach { if (it.exists()) it.delete() }
     }
     companion object {
-        const val ENGINE_VERSION = "wuyu-dex-4"
+        const val ENGINE_VERSION = "wuyu-dex-5"
         const val DISPLAY_NAME = "Wuyu自研解析"
+        private val DEX_VERSIONS = setOf("035", "037", "038", "039", "040", "041")
+
+        private fun readU32(data: ByteBuffer, p: Int): Int =
+            (data.get(p).toInt() and 255) or
+                ((data.get(p + 1).toInt() and 255) shl 8) or
+                ((data.get(p + 2).toInt() and 255) shl 16) or
+                ((data.get(p + 3).toInt() and 255) shl 24)
+
+        private fun splitContainer(data: ByteBuffer, origin: String): List<DexReader> {
+            val limit = data.limit()
+            val readers = ArrayList<DexReader>()
+            var offset = 0
+            while (true) {
+                require(offset >= 0 && offset <= limit - 112) { "$origin: truncated DEX header" }
+                require(
+                    readU32(data, offset) == 0x0a786564
+                ) { "$origin: not standard DEX" }
+                val version = String(ByteArray(3) { data.get(offset + 4 + it) }, Charsets.US_ASCII)
+                require(version in DEX_VERSIONS) { "$origin: unsupported DEX $version" }
+                val headerSize = if (version == "041") 120 else 112
+                require(offset <= limit - headerSize) { "$origin: truncated DEX header" }
+                val fileSize = readU32(data, offset + 32)
+                require(fileSize >= headerSize && fileSize <= limit - offset) { "$origin: invalid DEX header" }
+                require(readU32(data, offset + 36) == headerSize && readU32(data, offset + 40) == 0x12345678) {
+                    "$origin: invalid DEX header"
+                }
+                if (version == "041") {
+                    val containerSize = readU32(data, offset + 0x70)
+                    val headerOffset = readU32(data, offset + 0x74)
+                    require(headerOffset == offset && containerSize in (offset + 1)..limit) {
+                        "$origin: invalid DEX container header"
+                    }
+                    val label = if (offset == 0) origin else "$origin@$offset"
+                    readers += DexReader(data, label, offset, containerSize)
+                    offset += fileSize
+                    if (offset == containerSize) break
+                    require(offset < containerSize) { "$origin: invalid DEX container header" }
+                } else {
+                    require(offset == 0) { "$origin: invalid DEX header" }
+                    readers += DexReader(data, origin)
+                    break
+                }
+            }
+            return readers
+        }
+
         fun create(dexFiles: Array<ByteArray>): WuyuDexBridge {
             require(dexFiles.isNotEmpty())
-            return WuyuDexBridge(dexFiles.mapIndexed { index, bytes -> DexReader(bytes.copyOf(), "memory:$index") })
+            val readers = dexFiles.flatMapIndexed { index, bytes ->
+                splitContainer(ByteBuffer.wrap(bytes.copyOf()), "memory:$index")
+            }
+            return WuyuDexBridge(readers)
         }
         fun create(path: String): WuyuDexBridge = create(listOf(path))
         fun create(paths: List<String>): WuyuDexBridge = create(paths, File(System.getProperty("java.io.tmpdir")))
@@ -121,13 +171,13 @@ class WuyuDexBridge private constructor(private var readers: List<DexReader>, pr
             check(scratchDirectory.isDirectory || scratchDirectory.mkdirs()) { "Cannot create parser scratch directory" }
             val readers = ArrayList<DexReader>()
             val temporaryFiles = ArrayList<File>()
-            fun map(file: File, origin: String): DexReader = RandomAccessFile(file, "r").use { input ->
+            fun map(file: File, origin: String): List<DexReader> = RandomAccessFile(file, "r").use { input ->
                 require(input.length() in 112..256L * 1024 * 1024) { "Invalid DEX size: $origin" }
-                DexReader(input.channel.map(FileChannel.MapMode.READ_ONLY, 0, input.length()), origin)
+                splitContainer(input.channel.map(FileChannel.MapMode.READ_ONLY, 0, input.length()), origin)
             }
             try {
                 paths.map { File(it).canonicalPath }.distinct().forEach { path ->
-                    if (path.endsWith(".dex", true)) readers.add(map(File(path), path))
+                    if (path.endsWith(".dex", true)) readers.addAll(map(File(path), path))
                     else ZipFile(path).use { zip ->
                         val names = zip.entries().asSequence().map { it.name }
                             .filter { Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex").matches(it) }
@@ -150,7 +200,7 @@ class WuyuDexBridge private constructor(private var readers: List<DexReader>, pr
                                 }
                                 require(written == entry.size) { "Truncated DEX entry" }
                             } }
-                            readers.add(map(file, "$path!$name"))
+                            readers.addAll(map(file, "$path!$name"))
                             // Android/Linux can unlink a mapped file immediately. Windows retries on close.
                             if (!file.delete()) file.deleteOnExit()
                         }

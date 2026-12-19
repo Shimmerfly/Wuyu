@@ -5,10 +5,15 @@ import java.security.MessageDigest
 import java.util.zip.Adler32
 
 /** Independent standard-DEX reader. All offsets and instruction boundaries are checked. */
-class DexReader(data: ByteBuffer, val origin: String) {
+class DexReader(
+    data: ByteBuffer,
+    val origin: String,
+    private val headerStart: Int = 0,
+    containerSize: Int = data.limit(),
+) {
     constructor(bytes: ByteArray, origin: String) : this(ByteBuffer.wrap(bytes), origin)
-    private var buffer: ByteBuffer? = data.asReadOnlyBuffer()
-    private val byteCount = data.limit()
+    private var buffer: ByteBuffer? = data.asReadOnlyBuffer().apply { limit(containerSize) }
+    private val byteCount = containerSize
     fun close() { buffer = null; stringCache.clear() }
     fun u8(p: Int): Int = (buffer ?: error("Parser is closed")).get(p).toInt() and 255
     fun u16(p: Int): Int = u8(p) or (u8(p + 1) shl 8)
@@ -28,11 +33,11 @@ class DexReader(data: ByteBuffer, val origin: String) {
         }
         error("$origin: unterminated ULEB128")
     }
-    private fun table(countAt: Int, offsetAt: Int, width: Int): Pair<Int, Int> {
+    private fun table(countAt: Int, offsetAt: Int, width: Int, minStart: Int): Pair<Int, Int> {
         val count = i32(countAt)
         val start = offset(offsetAt)
         range(start, count.toLong() * width)
-        require(count >= 0 && (count == 0 || start >= 112))
+        require(count >= 0 && (count == 0 || start >= minStart))
         return count to start
     }
     // DEX strings are sorted, so exact queries can binary-search without materializing the table.
@@ -56,26 +61,44 @@ class DexReader(data: ByteBuffer, val origin: String) {
     val classFields: Array<IntArray>
 
     init {
-        range(0, 112)
-        require(u8(0) == 100 && u8(1) == 101 && u8(2) == 120 && u8(3) == 10 && u8(7) == 0) { "$origin: not standard DEX" }
-        val version = String(ByteArray(3) { u8(4 + it).toByte() }, Charsets.US_ASCII)
-        require(version in setOf("035", "037", "038", "039", "040")) { "$origin: unsupported DEX $version" }
-        require(i32(32) == byteCount && i32(36) == 112 && i32(40) == 0x12345678) { "$origin: invalid DEX header" }
+        require(headerStart >= 0 && headerStart <= byteCount && byteCount <= data.limit() && byteCount - headerStart >= 112) {
+            "$origin: truncated DEX header"
+        }
+        fun h8(offset: Int) = u8(headerStart + offset)
+        fun h32(offset: Int) = i32(headerStart + offset)
+        require(h8(0) == 100 && h8(1) == 101 && h8(2) == 120 && h8(3) == 10 && h8(7) == 0) { "$origin: not standard DEX" }
+        val version = String(ByteArray(3) { h8(4 + it).toByte() }, Charsets.US_ASCII)
+        require(version in setOf("035", "037", "038", "039", "040", "041")) { "$origin: unsupported DEX $version" }
+        val headerSize = if (version == "041") 120 else 112
+        require(headerSize <= byteCount - headerStart) { "$origin: truncated DEX header" }
+        val fileSize = h32(32)
+        require(fileSize >= headerSize && fileSize <= byteCount - headerStart) { "$origin: invalid DEX header" }
+        require(h32(36) == headerSize && h32(40) == 0x12345678) { "$origin: invalid DEX header" }
+        if (version == "041") {
+            require(h32(0x74) == headerStart && h32(0x70) == byteCount) { "$origin: invalid DEX container header" }
+        } else {
+            require(headerStart == 0 && fileSize == byteCount) { "$origin: invalid DEX header" }
+        }
+        val fileEnd = headerStart + fileSize
         val adler = Adler32()
         val sha = MessageDigest.getInstance("SHA-1")
         val chunk = ByteArray(32 * 1024)
-        val input = data.asReadOnlyBuffer().apply { position(12) }
+        val input = data.asReadOnlyBuffer().apply {
+            position(headerStart + 12)
+            limit(fileEnd)
+        }
         while (input.hasRemaining()) {
             val start = input.position()
             val length = minOf(chunk.size, input.remaining())
             input.get(chunk, 0, length)
             adler.update(chunk, 0, length)
-            val skip = (32 - start).coerceAtLeast(0).coerceAtMost(length)
+            val skip = (headerStart + 32 - start).coerceAtLeast(0).coerceAtMost(length)
             sha.update(chunk, skip, length - skip)
         }
-        require(adler.value == (i32(8).toLong() and 0xffffffffL)) { "$origin: checksum mismatch" }
-        require(sha.digest().contentEquals(ByteArray(20) { u8(12 + it).toByte() })) { "$origin: signature mismatch" }
-        val (stringCount, stringStart) = table(56, 60, 4)
+        require(adler.value == (h32(8).toLong() and 0xffffffffL)) { "$origin: checksum mismatch" }
+        require(sha.digest().contentEquals(ByteArray(20) { h8(12 + it).toByte() })) { "$origin: signature mismatch" }
+        val minSectionStart = headerStart + headerSize
+        val (stringCount, stringStart) = table(headerStart + 56, headerStart + 60, 4, minSectionStart)
         strings = object : AbstractList<String>() {
             override val size = stringCount
             override fun get(index: Int): String {
@@ -85,14 +108,14 @@ class DexReader(data: ByteBuffer, val origin: String) {
                 }
             }
         }
-        val (typeCount, typeStart) = table(64, 68, 4)
+        val (typeCount, typeStart) = table(headerStart + 64, headerStart + 68, 4, minSectionStart)
         types = Array(typeCount) { strings[i32(typeStart + it * 4)] }
-        protoStart = table(72, 76, 12).second
-        val fields = table(80, 84, 8)
+        protoStart = table(headerStart + 72, headerStart + 76, 12, minSectionStart).second
+        val fields = table(headerStart + 80, headerStart + 84, 8, minSectionStart)
         fieldCount = fields.first; fieldStart = fields.second
-        val methods = table(88, 92, 8)
+        val methods = table(headerStart + 88, headerStart + 92, 8, minSectionStart)
         methodCount = methods.first; methodStart = methods.second
-        val classes = table(96, 100, 32)
+        val classes = table(headerStart + 96, headerStart + 100, 32, minSectionStart)
         classCount = classes.first; classStart = classes.second
         methodAccess = IntArray(methodCount) { -1 }
         methodCode = IntArray(methodCount)

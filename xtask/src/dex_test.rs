@@ -437,7 +437,7 @@ fn local_dex_engine(root: &Path) -> Result<DexEngine> {
         digest.update(fs::read(file)?);
     }
     Ok(DexEngine {
-        version: "wuyu-dex-2".to_string(),
+        version: "wuyu-dex-5".to_string(),
         revision: digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect(),
         architecture: env::consts::ARCH.to_string(),
     })

@@ -6,6 +6,8 @@ import dev.ujhhgtg.wekit.wuyudex.query.matchers.MethodMatcher
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.security.MessageDigest
+import java.util.zip.Adler32
 import java.util.zip.ZipFile
 
 class WuyuDexTest {
@@ -103,6 +105,61 @@ class WuyuDexTest {
         val unsupported = data.copyOf().apply { this[6] = '1'.code.toByte() }
         assertThrows(IllegalArgumentException::class.java) { DexReader(unsupported, "unsupported") }
         assertThrows(IllegalArgumentException::class.java) { DexReader(data.copyOf(70), "truncated") }
+    }
+    @Test fun readsDex041AndSplitsMultiDexContainers() {
+        val single = dex041Container(1)
+        WuyuDexBridge.create(arrayOf(single)).use { dex ->
+            assertEquals(1, dex.getDexNum())
+            assertTrue(dex.findClass {}.isEmpty())
+            assertTrue(dex.findMethod { matcher { name = "missing" } }.isEmpty())
+        }
+        val container = dex041Container(3)
+        WuyuDexBridge.create(arrayOf(container)).use { dex ->
+            assertEquals(3, dex.getDexNum())
+            assertTrue(dex.findMethod { matcher { name = "missing" } }.isEmpty())
+        }
+        val temp = File.createTempFile("wuyu-041-", ".dex").apply {
+            writeBytes(container)
+            deleteOnExit()
+        }
+        try {
+            WuyuDexBridge.create(listOf(temp.path)).use { dex ->
+                assertEquals(3, dex.getDexNum())
+            }
+        } finally {
+            temp.delete()
+        }
+        val badHeader = single.copyOf().also { it[0x70] = (it[0x70].toInt() - 1).toByte() }
+        assertThrows(IllegalArgumentException::class.java) {
+            WuyuDexBridge.create(arrayOf(badHeader)).use { }
+        }
+    }
+
+    private fun dex041Container(count: Int): ByteArray {
+        val size = count * 120
+        val bytes = ByteArray(size)
+        for (index in 0 until count) {
+            val start = index * 120
+            val header = ByteArray(120)
+            "dex\n041\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 0)
+            fun put32(offset: Int, value: Int) {
+                header[offset] = value.toByte()
+                header[offset + 1] = (value ushr 8).toByte()
+                header[offset + 2] = (value ushr 16).toByte()
+                header[offset + 3] = (value ushr 24).toByte()
+            }
+            put32(32, 120)
+            put32(36, 120)
+            put32(40, 0x12345678)
+            put32(0x70, size)
+            put32(0x74, start)
+            val sha = MessageDigest.getInstance("SHA-1").digest(header.copyOfRange(32, 120))
+            sha.copyInto(header, 12)
+            val adler = Adler32().apply { update(header, 12, 120 - 12) }
+            put32(8, adler.value.toInt())
+            header.copyInto(bytes, start)
+        }
+        return bytes
     }
     @Test fun closedEngineCannotReturnStaleResults() {
         val dex = WuyuDexBridge.create(fixture().path)

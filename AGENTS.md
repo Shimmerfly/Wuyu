@@ -72,7 +72,7 @@
 
 - Use `./x dex-test` to run the same `IResolveDex`/DexKit resolution steps used by
   `DexCacheManager.kt` against WeChat APKs on the Linux desktop. Test only the supported host
-  range **8.0.65–8.0.78**; APKs outside that range are useful for investigation but must not be
+  range **8.0.65–8.0.80** (including Google Play 8.0.80); APKs outside that range are useful for investigation but must not be
   treated as compatibility gates for the project.
 - Add `--workers 4` to exercise the same shared batch scheduler as local Android resolution.
   Use `--workers 1` for its serial comparison; omitting the option preserves per-feature runs.
@@ -184,7 +184,14 @@
   Kotlin's default implicit `public` visibility instead, because `internal` provides no meaningful
   boundary there.
 - Min SDK 28, target SDK 37, compile SDK 37
-- Target: WeChat `com.tencent.mm`, versions 8.0.65–8.0.78. Current host info in `HostInfo`
+- Target: WeChat `com.tencent.mm`, versions 8.0.65–8.0.80, including Google Play builds such as
+  8.0.80 / versionCode 3202 / `Android_Wechat_RELEASE_GP_AppBundle`. Current host info in `HostInfo`
+- `WuyuDexBridge`/`DexReader` must parse standard DEX versions 035–041. DEX 041 may be a
+  multi-dex container (concatenated headers with container-relative offsets, e.g. Android 17
+  system shared libraries such as `org.apache.http.legacy.jar`); keep container splitting and
+  per-DEX checksum/signature ranges intact. `HostDexInputs` includes the host's shared-library
+  DEX inputs, so a parser that only accepts 035–040 fails resolution even when the WeChat APK
+  itself parses.
 - Process targeting via `TargetProcesses`: override `startup()` to check
   `TargetProcesses.isInMain` / `TargetProcesses.currentType`. Default: main process only.
 - Device behavior still requires manual testing on real WeChat; desktop JVM tests cover Dex
