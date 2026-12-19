@@ -1,6 +1,6 @@
 [versions]
 agp = "9.3.3"
-coil = "3.6.3"
+coil = "3.7.0"
 compose-bom = "2026.09.00"
 appcompat = "1.8.0"
 composablehorizons-symbols = "2.2.1"
