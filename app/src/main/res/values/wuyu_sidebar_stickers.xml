@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu_sticker_limit_title">本地表情数量上限</string>
+    <string name="wuyu_sticker_limit_description">立即应用到本地数量检查；同步与下载结果仍取决于服务器。</string>
+    <string name="wuyu_sticker_limit_unlimited">不限</string>
+    <string name="wuyu_sidebar_schedule">定时消息</string>
+    <string name="wuyu_sidebar_stats">红包统计</string>
+</resources>

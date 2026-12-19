@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu_audio_transcoder_name">Audio converter</string>
+    <string name="wuyu_audio_transcoder_description">Convert audio to SILK, or export SILK as MP3/WAV</string>
+</resources>

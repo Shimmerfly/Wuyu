@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_auto_accept_friend_requests_name">自动同意好友申请</string>
+    <string name="feature_auto_accept_friend_requests_description">通过启用后收到的新申请，支持延迟、黑名单与确认后欢迎语</string>
+    <string name="feature_smart_long_press_reply_name">AI 长按回复建议</string>
+    <string name="feature_smart_long_press_reply_description">长按文字消息获取建议，选择一条后交给微信发送</string>
+    <string name="feature_ai_auto_reply_name">AI 自动回复</string>
+    <string name="feature_ai_auto_reply_description">按会话、关键词和冷却自动回复新文字消息，关键词规则优先</string>
+    <string name="wac_not_configured">请完成配置</string>
+    <string name="wac_configured">配置已填写</string>
+    <string name="wac_connection">共用 AI 接口配置</string>
+    <string name="wac_configuration_hint">填写兼容 Chat Completions 的完整 HTTPS 地址、模型和密钥后再启用。长按与自动回复共用此配置；密钥保存在本机，所选消息会发送给配置的服务。</string>
+    <string name="wac_endpoint">完整请求地址（HTTPS /chat/completions）</string>
+    <string name="wac_model">模型名称</string>
+    <string name="wac_key">API 密钥</string>
+    <string name="wac_prompt">系统提示词</string>
+    <string name="wac_status">运行状态</string>
+    <string name="wac_manual_hint">长按文字消息选择此项；请求可取消，选择建议后提交。提交状态不代表已送达。</string>
+    <string name="wac_auto_scope">自动回复范围与触发</string>
+    <string name="wac_private">好友私聊</string>
+    <string name="wac_groups">群组</string>
+    <string name="wac_conversations">选择允许自动回复的会话</string>
+    <string name="wac_triggers">触发关键词（每行一个，空白表示任意新文字）</string>
+    <string name="wac_cooldown">每个会话的冷却秒数</string>
+    <string name="wac_auto_hint">必须选定会话，空列表不回复。最多 20 个关键词，任一包含匹配即可。启用的关键词自动回复规则匹配时，AI 跳过该消息。仅处理启用后两分钟内的新消息；失败不重试，微信后台暂停时可能跳过。</string>
+    <string name="wac_friend_delay">通过申请规则</string>
+    <string name="wac_delay_seconds">固定延迟／随机最小秒数</string>
+    <string name="wac_random_delay">随机延迟</string>
+    <string name="wac_max_delay_seconds">随机最大秒数</string>
+    <string name="wac_blacklist">黑名单（每行一个微信 ID 或加密用户名）</string>
+    <string name="wac_welcome">通过后发送欢迎语</string>
+    <string name="wac_welcome_text">欢迎语</string>
+    <string name="wac_friend_hint">仅处理启用后收到的新申请；不扫描或补处理历史申请。通过失败不重试。微信确认成功且好友关系可查询后才提交一次欢迎语，提交不代表送达。排队超过三分钟的申请跳过。</string>
+</resources>

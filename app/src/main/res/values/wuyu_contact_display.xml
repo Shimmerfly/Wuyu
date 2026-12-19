@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contact_display_signature_name">隐藏对方签名</string>
+    <string name="contact_display_signature_description">隐藏所选好友或待验证申请者的签名；独立名单，仅本机生效</string>
+    <string name="contact_display_region_name">隐藏地区</string>
+    <string name="contact_display_region_description">隐藏所选好友或待验证申请者的地区；独立名单，仅本机生效</string>
+    <string name="contact_display_name_name">修改对方名字</string>
+    <string name="contact_display_name_description">长按资料页名字编辑，仅在资料页、新的朋友、通讯录和联系人搜索显示</string>
+    <string name="contact_display_hooks_name">联系人本机显示服务</string>
+    <string name="contact_display_signature_select">隐藏签名名单（含新的朋友）</string>
+    <string name="contact_display_region_select">隐藏地区名单（含新的朋友）</string>
+    <string name="contact_display_name_help">开启后，长按对方资料页顶部名字即可编辑。好友和待验证申请者都支持，通过好友申请后继续保留。新名字仅在对方资料页、新的朋友列表、通讯录和联系人搜索显示，仅保存在当前微信账号的本机配置中。检测到其他模块已修改名字时，保留它的显示。保存后更新已显示的联系人名字，编辑框可恢复原名。</string>
+    <string name="contact_display_local_only">仅本机可见，作用于资料页、新的朋友、通讯录和联系人搜索；保留其他模块已修改的名字。</string>
+    <string name="contact_display_restore_name">恢复原名</string>
+    <string name="contact_display_dex_pending">联系人显示解析尚未就绪，请完成Wuyu自研解析并重启微信</string>
+    <string name="contact_display_account_changed">微信账号已切换，请重新打开设置</string>
+    <string name="contact_display_load_failed">读取联系人失败，请在微信内重试</string>
+</resources>

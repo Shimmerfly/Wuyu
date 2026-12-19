@@ -1,0 +1,10 @@
+<resources>
+    <string name="wuyu135_group_invite_name">关键词与批量拉群</string>
+    <string name="wuyu135_group_invite_description">关键词触发好友加入指定群，或长按好友会话批量选择群；区分已提交与已入群</string>
+    <string name="wuyu135_typing_name">输入推测已读</string>
+    <string name="wuyu135_typing_description">在本人发送的单聊文字下显示未读／已读推测标签，按账号、联系人及消息时间隔离；不是微信已读回执</string>
+    <string name="wuyu135_translate_name">自动翻译</string>
+    <string name="wuyu135_translate_description">按会话自动翻译收到的文本并在本地显示译文，支持发送前翻译</string>
+    <string name="wuyu135_switch_account_name">快速切换账号</string>
+    <string name="wuyu135_switch_account_description">从首页菜单直接打开微信原生账号切换页面</string>
+</resources>

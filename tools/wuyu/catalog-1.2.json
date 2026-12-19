@@ -1,0 +1,16 @@
+[
+  {"technicalId":"消息类型过滤","title":"消息类型过滤","description":"按消息类型、会话范围及黑白名单过滤聊天显示","category":"blocked"},
+  {"technicalId":"朋友圈关键词过滤","title":"朋友圈关键词过滤","description":"按关键词和联系人范围过滤朋友圈内容","category":"moments"},
+  {"technicalId":"导出聊天记录","title":"导出聊天记录","description":"选择会话导出 TXT、CSV 或 JSON，支持系统分享与保存","category":"batch"},
+  {"technicalId":"定时消息","title":"定时消息","description":"设置单次或每日任务，支持文本、图片、语音、视频和文件","category":"automation"},
+  {"technicalId":"自动同意好友申请","title":"自动同意好友申请","description":"处理启用后收到的好友申请，支持延迟、黑名单和通过后欢迎语","category":"contacts"},
+  {"technicalId":"AI长按回复建议","title":"AI 长按回复建议","description":"长按消息获取回复建议，选择后才提交发送","category":"autoreply"},
+  {"technicalId":"AI自动回复","title":"AI 自动回复","description":"配置接口、会话范围、触发关键词及冷却时间后自动回复新文本消息","category":"autoreply"},
+  {"technicalId":"抢红包金额统计","title":"抢红包金额统计","description":"记录启用期间自动领取和历史领取的成功回包，按账号去重统计与导出","category":"redpackets"},
+  {"technicalId":"红包成员过滤","title":"红包成员过滤","description":"为自动及历史红包领取设置发送人、群成员黑白名单","category":"redpackets"},
+  {"technicalId":"防撤回2","title":"防撤回2","description":"静默拦截收到的撤回指令，不添加标记；与防撤回1、3互斥","category":"unrecall"},
+  {"technicalId":"防撤回3","title":"防撤回3","description":"保留消息并添加自定义本地提示，可保留自己主动撤回的消息；与防撤回1、2互斥","category":"unrecall"},
+  {"technicalId":"密友2","title":"密友2","description":"独立密友名单、分项隐藏、临时解锁和自动重新隐藏","category":"privacy"},
+  {"technicalId":"一键隐藏对话","title":"一键隐藏对话","description":"选择会话立即或定时移出列表，保留聊天记录","category":"privacy"},
+  {"technicalId":"主题2","title":"主题2","description":"为四个首页页签设置独立背景，支持气泡、预览、导入导出和恢复","category":"themes"}
+]

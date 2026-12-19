@@ -1,0 +1,211 @@
+package dev.ujhhgtg.wekit.activity.settings.wuyu
+
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import dev.ujhhgtg.wekit.ui.utils.theme.AppColorSpec
+import dev.ujhhgtg.wekit.ui.utils.theme.AppPaletteStyle
+import dev.ujhhgtg.wekit.ui.utils.theme.AppThemeMode
+import dev.ujhhgtg.wekit.ui.utils.theme.ThemeSettings
+
+@Composable
+fun WuyuAppearanceScreen(onBack: () -> Unit) {
+    var showSeedPicker by remember { mutableStateOf(false) }
+    WuyuPage(title = "外观与配色", onBack = onBack) {
+        LazyColumn {
+            item { WuyuDescription("液态磨砂玻璃", "透光卡片、柔和背景、高光边缘与按压反馈；Android 12 起支持背景模糊，Android 13 起支持折射。") }
+            item { WuyuSectionHeader("界面") }
+            item {
+                WuyuAppearanceChoice("首页布局", WuyuVisualPreferences.homeLayout, WuyuHomeLayout.entries,
+                    { it.title }, WuyuVisualPreferences::updateHomeLayout,
+                    description = "${WuyuVisualPreferences.homeLayout.title}；控制台可展开分类直接开关功能")
+            }
+            item {
+                WuyuAppearanceChoice("卡片样式", WuyuVisualPreferences.cardStyle, WuyuCardStyle.entries,
+                    { it.title }, WuyuVisualPreferences::updateCardStyle)
+            }
+            item {
+                WuyuRow("紧凑排版", "减少行间留白；大字体仍可正常换行", onClick = {
+                    WuyuVisualPreferences.updateCompact(!WuyuVisualPreferences.compact)
+                }, trailing = {
+                    Switch(checked = WuyuVisualPreferences.compact, onCheckedChange = WuyuVisualPreferences::updateCompact)
+                })
+            }
+            item {
+                WuyuAppearanceChoice("深浅色模式", ThemeSettings.themeMode, AppThemeMode.entries,
+                    { it.displayName }, ThemeSettings::updateThemeMode)
+            }
+            item { WuyuSectionHeader("主题颜色") }
+            item {
+                val preset = when {
+                    ThemeSettings.dynamicWallpaper || ThemeSettings.effectiveColorSpec != AppColorSpec.SPEC_2021 -> "自定义"
+                    ThemeSettings.paletteStyle == AppPaletteStyle.MONOCHROME && ThemeSettings.seedColor == 0xff777777.toInt() -> "黑白灰"
+                    ThemeSettings.paletteStyle != AppPaletteStyle.TONAL_SPOT -> "自定义"
+                    ThemeSettings.seedColor == 0xff397ca8.toInt() -> "冰川蓝"
+                    ThemeSettings.seedColor == 0xffb86b91.toInt() -> "粉雾"
+                    ThemeSettings.seedColor == ThemeSettings.DEFAULT_SEED_COLOR -> "清透微信绿"
+                    else -> "自定义"
+                }
+                WuyuAppearanceChoice("美化预设", preset, listOf("清透微信绿", "冰川蓝", "粉雾", "黑白灰"),
+                    { it }, { name ->
+                        ThemeSettings.updateDynamicWallpaper(false)
+                        ThemeSettings.updateSeedColor(when (name) {
+                            "冰川蓝" -> 0xff397ca8.toInt()
+                            "粉雾" -> 0xffb86b91.toInt()
+                            "黑白灰" -> 0xff777777.toInt()
+                            else -> ThemeSettings.DEFAULT_SEED_COLOR
+                        })
+                        ThemeSettings.updatePaletteStyle(if (name == "黑白灰") AppPaletteStyle.MONOCHROME else AppPaletteStyle.TONAL_SPOT)
+                        ThemeSettings.updateColorSpec(AppColorSpec.SPEC_2021)
+                    }, description = "$preset；点选后即时应用，深浅模式继续跟随你的设置")
+            }
+            item {
+                val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                WuyuRow(
+                    "动态壁纸取色",
+                    if (supported) "从系统壁纸提取主色" else "Android 12 以下使用自选主色",
+                    onClick = { ThemeSettings.updateDynamicWallpaper(!ThemeSettings.dynamicWallpaper) },
+                    enabled = supported,
+                    trailing = {
+                        Switch(checked = ThemeSettings.dynamicWallpaper,
+                            onCheckedChange = ThemeSettings::updateDynamicWallpaper, enabled = supported)
+                    },
+                )
+            }
+            if (!ThemeSettings.dynamicWallpaper || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                item {
+                    WuyuRow("自选主色", "#%06X".format(ThemeSettings.seedColor and 0xFFFFFF),
+                        onClick = { showSeedPicker = true },
+                        trailing = { Box(Modifier.size(28.dp).background(Color(ThemeSettings.seedColor))) })
+                }
+            }
+            item {
+                WuyuAppearanceChoice("调色板风格", ThemeSettings.paletteStyle, AppPaletteStyle.entries,
+                    { paletteName(it) }, { style ->
+                        ThemeSettings.updatePaletteStyle(style)
+                        if (!style.supportsSpec2025) ThemeSettings.updateColorSpec(AppColorSpec.SPEC_2021)
+                    })
+            }
+            item {
+                val supported = ThemeSettings.paletteStyle.supportsSpec2025
+                WuyuAppearanceChoice("配色规范", ThemeSettings.effectiveColorSpec,
+                    if (supported) AppColorSpec.entries else listOf(AppColorSpec.SPEC_2021),
+                    { it.displayName }, ThemeSettings::updateColorSpec,
+                    description = if (supported) null else "当前风格使用 Material 3 (2021)")
+            }
+            item {
+                WuyuRow("应用配色到微信", "修改主色、调色板或此开关后，重启微信生效",
+                    onClick = { ThemeSettings.updateApplyToWechat(!ThemeSettings.applyToWechat) },
+                    trailing = {
+                        Switch(checked = ThemeSettings.applyToWechat,
+                            onCheckedChange = ThemeSettings::updateApplyToWechat)
+                    })
+            }
+            item { WuyuSectionHeader("当前配色预览") }
+            item {
+                WuyuDescription("遥遥领先界面", "玻璃底色、柔光背景、文字与控件随配色即时更新，支持深色模式。")
+            }
+            item { Spacer(Modifier.height(18.dp)) }
+        }
+    }
+    if (showSeedPicker) WuyuSeedPicker { showSeedPicker = false }
+}
+
+@Composable
+private fun <T> WuyuAppearanceChoice(
+    title: String,
+    selected: T,
+    options: List<T>,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    description: String? = null,
+) {
+    var open by remember { mutableStateOf(false) }
+    WuyuRow(title, description ?: label(selected), onClick = { open = true })
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                options.forEach { option ->
+                    WuyuRow(label(option), onClick = { onSelect(option); open = false },
+                        trailing = {
+                            RadioButton(selected = option == selected,
+                                onClick = { onSelect(option); open = false })
+                        })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("关闭") } },
+    )
+}
+
+private fun paletteName(style: AppPaletteStyle): String = when (style) {
+    AppPaletteStyle.TONAL_SPOT -> "柔和 · Tonal Spot"
+    AppPaletteStyle.NEUTRAL -> "中性 · Neutral"
+    AppPaletteStyle.VIBRANT -> "鲜艳 · Vibrant"
+    AppPaletteStyle.EXPRESSIVE -> "表现力 · Expressive"
+    AppPaletteStyle.RAINBOW -> "彩虹 · Rainbow"
+    AppPaletteStyle.FRUIT_SALAD -> "水果沙拉 · Fruit Salad"
+    AppPaletteStyle.MONOCHROME -> "单色 · Monochrome"
+    AppPaletteStyle.FIDELITY -> "忠实 · Fidelity"
+    AppPaletteStyle.CONTENT -> "内容 · Content"
+}
+
+@Composable
+private fun WuyuSeedPicker(onDismiss: () -> Unit) {
+    val initial = remember { FloatArray(3).also { AndroidColor.colorToHSV(ThemeSettings.seedColor, it) } }
+    var hue by remember { mutableFloatStateOf(initial[0]) }
+    var saturation by remember { mutableFloatStateOf(initial[1]) }
+    var brightness by remember { mutableFloatStateOf(initial[2]) }
+    val picked = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("自选主色") },
+        text = {
+            Column {
+                Box(Modifier.fillMaxWidth().height(48.dp).background(Color(picked)))
+                Text("#%06X".format(picked and 0xFFFFFF), Modifier.padding(vertical = 8.dp))
+                Text("色相 ${hue.toInt()}°")
+                Slider(value = hue, onValueChange = { hue = it }, valueRange = 0f..360f)
+                Text("饱和度 ${(saturation * 100).toInt()}%")
+                Slider(value = saturation, onValueChange = { saturation = it })
+                Text("亮度 ${(brightness * 100).toInt()}%")
+                Slider(value = brightness, onValueChange = { brightness = it })
+                TextButton(onClick = {
+                    val reset = FloatArray(3).also { AndroidColor.colorToHSV(ThemeSettings.DEFAULT_SEED_COLOR, it) }
+                    hue = reset[0]; saturation = reset[1]; brightness = reset[2]
+                }) { Text("恢复微信绿") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { ThemeSettings.updateSeedColor(picked); onDismiss() }) { Text("确定") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu_audio_transcoder_name">音频转码器</string>
+    <string name="wuyu_audio_transcoder_description">音频转 SILK，或将 SILK 导出为 MP3/WAV</string>
+</resources>

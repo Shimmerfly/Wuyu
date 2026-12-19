@@ -1,0 +1,4 @@
+Protocol compatibility reference: read-receipt-tracker
+https://github.com/gaigebeckmanChristinaJames/read-receipt-tracker
+Commit: 254bcc536655b45cc24c617b7689ec74dfec7a92
+Local server is independently implemented. Optional cloudflared asset is downloaded only on explicit selection, from this pinned upstream commit; it is not bundled.

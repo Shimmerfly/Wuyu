@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(wuyu_environment LANGUAGES CXX)
+add_library(wuyu_environment SHARED environment.cpp)
+target_compile_features(wuyu_environment PRIVATE cxx_std_17)
+target_compile_options(wuyu_environment PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
+target_link_options(wuyu_environment PRIVATE -Wl,-z,max-page-size=16384 -Wl,--no-undefined)
+target_link_libraries(wuyu_environment PRIVATE dl)

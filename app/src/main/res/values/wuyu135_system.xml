@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu135_scheduled_submitting">正在提交给微信</string>
+    <string name="wuyu135_call_window_name">通话小窗</string>
+    <string name="wuyu135_call_window_description">在通话页增加小窗按钮，可选微信原生小窗或系统通话状态画中画，支持返回通话。系统状态窗口不显示视频画面。</string>
+    <string name="wuyu135_status_read_report_name">禁止状态已读上报</string>
+    <string name="wuyu135_status_read_report_description">阻止微信状态浏览记录的已读上报，仅适用于含该宿主接口的版本；不改变聊天消息已读或视频号私信状态。</string>
+    <string name="wuyu135_remove_video_ads_description">仅处理宿主脚本明确标记为广告的播放器。切换后关闭并重新打开小程序；未知脚本结构保持原样。</string>
+    <string name="wuyu135_disable_host_logs_name">禁止宿主 Java 日志</string>
+    <string name="wuyu135_disable_host_logs_description">停止微信 Java 层 Xlog 日志入口；关闭后恢复。保留已有文件，原生层日志不在此开关范围。</string>
+</resources>

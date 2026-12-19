@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu_recall2_name">防撤回2</string>
+    <string name="wuyu_recall2_description">静默拦截收到的撤回指令，不添加提示或标记；本机主动撤回仍按原行为执行。与其他防撤回模式互斥。</string>
+    <string name="wuyu_recall3_name">防撤回3</string>
+    <string name="wuyu_recall3_description">保留消息并插入自定义本地提示，支持保留自己主动撤回的消息。与其他防撤回模式互斥。</string>
+    <string name="wuyu_recall3_self_description">服务器成功处理撤回后保留本机原消息；本地提示仅在自己设备显示。</string>
+    <string name="wuyu_recall3_pattern">本地提示格式</string>
+    <string name="wuyu_recall3_placeholders">可用 $sender、$sendTime、$recallTime、$content</string>
+    <string name="wuyu_recall3_time">时间格式</string>
+    <string name="wuyu_recall3_invalid_time">请输入有效时间格式，例如 yyyy/MM/dd HH:mm:ss</string>
+</resources>

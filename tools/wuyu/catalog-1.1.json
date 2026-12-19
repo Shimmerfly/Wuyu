@@ -1,0 +1,4 @@
+[
+  {"technicalId":"音频转码器","title":"音频转码器","description":"音频转 SILK，或将 SILK 导出为 MP3/WAV","category":"transcode"},
+  {"technicalId":"自动回复","title":"自动回复","description":"按关键词、会话范围和冷却时间自动回复收到的文本消息","category":"autoreply"}
+]

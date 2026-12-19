@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu138_database_credentials_name">记录数据库凭据</string>
+    <string name="wuyu138_database_credentials_description">调试项：开启后将新打开数据库的路径、密钥与加密参数写入本机模块日志，重启微信捕获</string>
+    <string name="wuyu138_welcome_name">入群欢迎语</string>
+    <string name="wuyu138_welcome_description">为指定群的新成员发送模板欢迎语，支持延迟与账号独立白名单</string>
+    <string name="wuyu138_moments_unfold_name">禁用朋友圈折叠</string>
+    <string name="wuyu138_moments_unfold_description">在朋友圈时间线展开已完整缓存的折叠组；开启后下拉刷新，不改变长文或评论。</string>
+    <string name="wuyu138_official_dot_name">隐藏公众号未读红点</string>
+    <string name="wuyu138_official_dot_description">隐藏会话列表公众号入口红点，保留未读记录</string>
+</resources>

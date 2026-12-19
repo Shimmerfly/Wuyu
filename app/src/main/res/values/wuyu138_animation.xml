@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="feature_message_deletion_animation_name">Message deletion animation</string>
+  <string name="feature_message_deletion_animation_description">When a message is deleted, it disintegrates into particles and the remaining messages slide smoothly into place (Telegram style).</string>
+</resources>

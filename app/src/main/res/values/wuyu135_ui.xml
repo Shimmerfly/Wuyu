@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu135_image_download_failed">第 %1$d 张图片下载失败</string>
+    <string name="wuyu135_sticker_saving">正在保存 %1$d 张表情…</string>
+    <string name="wuyu135_sticker_result">已保存 %1$d/%2$d 张表情，失败 %3$d 张</string>
+    <string name="wuyu135_favorite_sending">正在提交 %1$d 条收藏语音…</string>
+    <string name="wuyu135_favorite_result">语音提交成功 %1$d/%2$d 条，失败 %3$d 条</string>
+    <string name="wuyu135_favorite_missing">收藏语音尚未下载完整，请先在收藏中播放后重试</string>
+    <string name="wuyu135_moments_delete_name">批量删除朋友圈</string>
+    <string name="wuyu135_moments_delete_description">扫描自己的朋友圈，选择条目后按间隔删除，显示逐条结果并支持停止</string>
+    <string name="wuyu135_group_preview_failed">分组预览读取失败，请检查条件后重试</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu_red_packet_stats_name">抢红包金额统计</string>
+    <string name="wuyu_red_packet_stats_description">按账号统计自动领取成功的红包金额与数量，支持导出和清空</string>
+    <string name="wuyu_red_packet_members_name">红包成员过滤</string>
+    <string name="wuyu_red_packet_members_description">为红包发送人及各群成员设置白名单或黑名单</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="feature_spoof_chat_messages_name">Spoof chat messages</string>
+  <string name="feature_spoof_chat_messages_description">Change how text, image, video and transfer messages look on this device. Long-press a message and choose \"Spoof\"; tap here to manage every spoof</string>
+  <string name="chat_spoof_message_menu">Spoof</string>
+  <string name="spoof_message_title_text">Spoof text message</string>
+  <string name="spoof_message_title_image">Spoof image message</string>
+  <string name="spoof_message_title_video">Spoof video message</string>
+  <string name="spoof_message_title_transfer">Spoof transfer amount</string>
+  <string name="spoof_message_text_label">Displayed text</string>
+  <string name="spoof_message_amount_label">Displayed amount</string>
+  <string name="spoof_message_original">Original: %1$s</string>
+  <string name="spoof_message_image_hint">The chosen image replaces this message\'s thumbnail and full-size image.</string>
+  <string name="spoof_message_video_hint">The chosen video replaces this message\'s thumbnail, duration and playback.</string>
+  <string name="spoof_message_local_only">Only this device shows the spoof; the stored message and the other party are unaffected.</string>
+  <string name="spoof_message_choose_image">Choose image</string>
+  <string name="spoof_message_choose_video">Choose video</string>
+  <string name="spoof_message_remove">Remove spoof</string>
+  <string name="spoof_message_saved">Message spoofed</string>
+  <string name="spoof_message_removed">Spoof removed</string>
+  <string name="spoof_message_importing">Importing media…</string>
+  <string name="spoof_message_save_failed">Failed to save the spoof</string>
+  <string name="spoof_kind_text">Text</string>
+  <string name="spoof_kind_image">Image</string>
+  <string name="spoof_kind_video">Video</string>
+  <string name="spoof_kind_transfer">Transfer</string>
+</resources>

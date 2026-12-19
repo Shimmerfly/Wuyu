@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu145_legacy_picker_name">强制使用旧版微信选图</string>
+    <string name="wuyu145_legacy_picker_desc">发朋友圈与聊天时优先走微信原来的相册选择页面；开启后重新打开选图页。</string>
+    <string name="wuyu145_native_experiments_name">微信原生实验预设</string>
+    <string name="wuyu145_native_experiments_desc">单独配置 20 项微信原生入口与样式；跟随微信时不覆盖宿主配置。</string>
+</resources>

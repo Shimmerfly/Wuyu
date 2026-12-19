@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu138_cleanup_name">分类清理会话</string>
+    <string name="wuyu138_cleanup_desc">按公众号、订阅号、群聊和单聊筛选，支持免打扰与无未读条件，逐条提交原生操作</string>
+    <string name="wuyu138_unsubscribe_name">批量取关公众号</string>
+    <string name="wuyu138_unsubscribe_desc">预览选择公众号，调用微信原生批量取关并核对关注状态</string>
+    <string name="wuyu138_moderation_name">群关键词管理</string>
+    <string name="wuyu138_moderation_desc">群白名单、关键词、撤回和移出选项；校验群主管理员身份与处理频率</string>
+    <string name="wuyu138_voice_rescue_name">语音撤回救援</string>
+    <string name="wuyu138_voice_rescue_desc">按账号归档已下载语音，收到撤回后尝试恢复原路径，支持归档管理</string>
+    <string name="wuyu138_ai_workspace_name">AI 整理工作台</string>
+    <string name="wuyu138_ai_workspace_desc">好友增量档案、群任务与进度、日报周报、待办与未读总结、读图翻译和文案工具</string>
+    <string name="wuyu138_notification_rules_name">会话通知规则</string>
+    <string name="wuyu138_notification_rules_desc">独立静默时段、提及与成员过滤、声音振动、合并和快捷回复</string>
+</resources>

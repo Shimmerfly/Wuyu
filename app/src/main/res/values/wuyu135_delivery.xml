@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu135_script_market_name">脚本目录</string>
+    <string name="wuyu135_script_market_description">浏览公共 Java/Python 脚本、校验文件后安装，含离线生命周期自检；安装后默认停用。</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wuyu_auto_reply_name">自动回复</string>
+    <string name="wuyu_auto_reply_description">按关键词回复新收到的文本，可限定私聊、群聊和会话；默认关闭，需自行添加规则。</string>
+</resources>

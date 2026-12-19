@@ -1,0 +1,5 @@
+<resources>
+    <string name="wuyu141_clear_history">清空指定好友／群聊记录</string>
+    <string name="wuyu141_hide_conversation">隐藏指定会话（保留聊天记录）</string>
+    <string name="wuyu141_task_done">执行完成</string>
+</resources>
