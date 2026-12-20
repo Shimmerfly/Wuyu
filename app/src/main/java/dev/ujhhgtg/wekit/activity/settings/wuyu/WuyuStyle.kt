@@ -6,6 +6,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
@@ -106,10 +109,14 @@ fun WuyuRow(
     val colors = wuyuColors()
     val compact = WuyuVisualPreferences.compact
     val grouped = WuyuVisualPreferences.cardStyle == WuyuCardStyle.GROUPED
-    val shape = RoundedCornerShape(if (grouped) 17.dp else 24.dp)
+    val shape = RoundedCornerShape(if (grouped) 17.dp else WuyuVisualPreferences[GlassControl.RADIUS].dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, label = "glassPress")
+    val motion = if (WuyuVisualPreferences.economy) 0f else WuyuVisualPreferences[GlassControl.MOTION] / 100f
+    val scale by animateFloatAsState(
+        if (pressed) 1f - 0.035f * motion else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f), label = "glassPress",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -124,7 +131,7 @@ fun WuyuRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = if (enabled) colors.text else colors.secondary, fontSize = 16.sp,
+            Text(title, color = if (enabled) colors.text else colors.secondary, fontSize = 16.sp, fontWeight = FontWeight.Medium,
                 lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!description.isNullOrBlank()) {
                 Spacer(Modifier.height(3.dp))
@@ -144,13 +151,28 @@ fun WuyuRow(
 }
 
 @Composable
+fun GlassSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    val colors = wuyuColors()
+    Switch(
+        checked = checked, onCheckedChange = onCheckedChange, enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedTrackColor = colors.accent.copy(alpha = 0.86f),
+            checkedThumbColor = Color.White,
+            uncheckedTrackColor = colors.secondary.copy(alpha = 0.16f),
+            uncheckedBorderColor = colors.secondary.copy(alpha = 0.22f),
+            uncheckedThumbColor = colors.surface,
+        ),
+    )
+}
+
+@Composable
 fun WuyuDescription(title: String, description: String) {
     val colors = wuyuColors()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .wuyuGlass(RoundedCornerShape(28.dp))
+            .wuyuGlass()
             .padding(horizontal = 22.dp, vertical = 24.dp),
     ) {
         Text(title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)

@@ -61,8 +61,8 @@ fun WuyuLauncherContent(
             modifier = Modifier.fillMaxSize().background(Color.Transparent).statusBarsPadding(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp)
-                    .wuyuGlass(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(54.dp).wuyuGlass(CircleShape)
                     .padding(start = 20.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -99,7 +99,7 @@ fun WuyuLauncherContent(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(32.dp))
+                        modifier = Modifier.fillMaxWidth().wuyuGlass()
                             .padding(horizontal = 24.dp, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -122,7 +122,7 @@ fun WuyuLauncherContent(
                             )
                         }
                         Text(
-                            "把常用增强功能与外观设置收进一个清爽的控制台。",
+                            "从「进入设置」管理功能、搜索和玻璃外观。",
                             color = colors.secondary,
                             fontSize = 14.sp,
                             lineHeight = 21.sp,
@@ -180,7 +180,7 @@ private fun WuyuLauncherAction(
 ) {
     val colors = wuyuColors()
     Row(
-        modifier = Modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(22.dp))
+        modifier = Modifier.fillMaxWidth().wuyuGlass()
             .clickable(onClick = onClick).padding(horizontal = 17.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),

@@ -14,9 +14,31 @@ enum class WuyuHomeLayout(val title: String) {
 }
 
 enum class WuyuGlassMaterial(val title: String, val blurRadius: Float, val refraction: Float, val tintAlpha: Float) {
-    SOFT("轻柔", 15f, 3.5f, 0.70f),
-    BALANCED("平衡", 21f, 5.5f, 0.58f),
-    CRYSTAL("通透", 27f, 7.5f, 0.46f),
+    SOFT("轻柔", 23f, 3f, 0.42f),
+    BALANCED("平衡", 17f, 6f, 0.29f),
+    CRYSTAL("通透", 11f, 9f, 0.18f),
+}
+
+enum class GlassControl(val title: String, val min: Int, val max: Int, val unit: String) {
+    TRANSPARENCY("透光度", 20, 90, "%"),
+    BLUR("磨砂模糊", 0, 36, " dp"),
+    LENS("边缘折射", 0, 14, " dp"),
+    LIGHT("边缘高光", 0, 100, "%"),
+    SHADOW("悬浮阴影", 0, 12, " dp"),
+    RADIUS("卡片圆角", 8, 36, " dp"),
+    MOTION("按压与滚动动效", 0, 100, "%");
+
+    val key get() = "wuyu_glass_$name"
+
+    fun preset(material: WuyuGlassMaterial): Int = when (this) {
+        TRANSPARENCY -> 100 - (material.tintAlpha * 100).toInt()
+        BLUR -> material.blurRadius.toInt()
+        LENS -> material.refraction.toInt()
+        LIGHT -> 70
+        SHADOW -> 4
+        RADIUS -> 24
+        MOTION -> 65
+    }
 }
 
 object WuyuVisualPreferences {
@@ -35,6 +57,27 @@ object WuyuVisualPreferences {
     } ?: WuyuGlassMaterial.BALANCED)
         private set
 
+    private val controls = GlassControl.entries.associateWith { control ->
+        mutableStateOf(KvStore.getIntOrDef(control.key, control.preset(glassMaterial)).coerceIn(control.min, control.max))
+    }
+    var economy by mutableStateOf(KvStore.getBoolOrFalse("wuyu_glass_economy"))
+        private set
+
+    operator fun get(control: GlassControl): Int = controls.getValue(control).value
+
+    fun adjust(control: GlassControl, value: Int) {
+        val state = controls.getValue(control)
+        val next = value.coerceIn(control.min, control.max)
+        if (next == state.value) return
+        state.value = next
+        KvStore.putInt(control.key, next)
+    }
+
+    fun updateEconomy(value: Boolean) {
+        economy = value
+        KvStore.putBool("wuyu_glass_economy", value)
+    }
+
     fun updateCardStyle(value: WuyuCardStyle) {
         cardStyle = value
         KvStore.putString("wuyu_card_style", value.name)
@@ -52,6 +95,7 @@ object WuyuVisualPreferences {
 
     fun updateGlassMaterial(value: WuyuGlassMaterial) {
         glassMaterial = value
+        GlassControl.entries.forEach { adjust(it, it.preset(value)) }
         KvStore.putString("wuyu_glass_material", value.name)
     }
 }

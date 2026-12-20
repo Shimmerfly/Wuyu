@@ -13,10 +13,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.window.Dialog
+import com.composables.icons.materialsymbols.MaterialSymbols
+import com.composables.icons.materialsymbols.outlined.Search
+import dev.ujhhgtg.wekit.ui.content.AlertDialogContent
+import dev.ujhhgtg.wekit.ui.content.m3.BaseItemContainer
+import dev.ujhhgtg.wekit.ui.content.m3.IntNumberPickerWidget
+import dev.ujhhgtg.wekit.ui.content.m3.SegmentedColumn
+import dev.ujhhgtg.wekit.ui.content.m3.SwitchWidget
+import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
+import dev.ujhhgtg.wekit.ui.content.rememberMaterial3BlurBackdrop
+import dev.ujhhgtg.wekit.ui.utils.theme.WuyuGlassScene
+import dev.ujhhgtg.wekit.ui.utils.theme.wuyuGlass
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +58,35 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
     var showSeedPicker by remember { mutableStateOf(false) }
     WuyuPage(title = "外观与配色", onBack = onBack) {
         LazyColumn {
-            item { WuyuDescription("液态玻璃", "分层透光、动态背景模糊、柔和边缘高光与自然折射。玻璃强度可即时调整。") }
+            item { GlassPreview() }
+            item {
+                WuyuAppearanceChoice("玻璃预设", WuyuVisualPreferences.glassMaterial,
+                    WuyuGlassMaterial.entries, { it.title }, WuyuVisualPreferences::updateGlassMaterial,
+                    description = WuyuVisualPreferences.glassMaterial.title + " · 重新选择可恢复预设参数")
+            }
+            item {
+                SegmentedColumn(title = "材质微调") {
+                    item {
+                        SwitchWidget(title = "低性能模式", description = "关闭实时采样、折射与滚动视差",
+                            checked = WuyuVisualPreferences.economy,
+                            onCheckedChange = WuyuVisualPreferences::updateEconomy)
+                    }
+                    GlassControl.entries.forEach { control ->
+                        item(key = control.name) {
+                            BaseItemContainer {
+                                IntNumberPickerWidget(
+                                    title = control.title,
+                                    enabled = !WuyuVisualPreferences.economy || control == GlassControl.TRANSPARENCY ||
+                                        control == GlassControl.LIGHT || control == GlassControl.RADIUS,
+                                    value = WuyuVisualPreferences[control],
+                                    startInt = control.min, endInt = control.max,
+                                    valueSuffix = control.unit,
+                                ) { WuyuVisualPreferences.adjust(control, it) }
+                            }
+                        }
+                    }
+                }
+            }
             item { WuyuSectionHeader("界面") }
             item {
                 WuyuAppearanceChoice("首页布局", WuyuVisualPreferences.homeLayout, WuyuHomeLayout.entries,
@@ -50,15 +98,10 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
                     { it.title }, WuyuVisualPreferences::updateCardStyle)
             }
             item {
-                WuyuAppearanceChoice("液态玻璃强度", WuyuVisualPreferences.glassMaterial,
-                    WuyuGlassMaterial.entries, { it.title }, WuyuVisualPreferences::updateGlassMaterial,
-                    description = "控制模糊、折射和玻璃通透度")
-            }
-            item {
                 WuyuRow("紧凑排版", "减少行间留白；大字体仍可正常换行", onClick = {
                     WuyuVisualPreferences.updateCompact(!WuyuVisualPreferences.compact)
                 }, trailing = {
-                    Switch(checked = WuyuVisualPreferences.compact, onCheckedChange = WuyuVisualPreferences::updateCompact)
+                    GlassSwitch(checked = WuyuVisualPreferences.compact, onCheckedChange = WuyuVisualPreferences::updateCompact)
                 })
             }
             item {
@@ -97,7 +140,7 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
                     onClick = { ThemeSettings.updateDynamicWallpaper(!ThemeSettings.dynamicWallpaper) },
                     enabled = supported,
                     trailing = {
-                        Switch(checked = ThemeSettings.dynamicWallpaper,
+                        GlassSwitch(checked = ThemeSettings.dynamicWallpaper,
                             onCheckedChange = ThemeSettings::updateDynamicWallpaper, enabled = supported)
                     },
                 )
@@ -127,7 +170,7 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
                 WuyuRow("应用配色到微信", "修改主色、调色板或此开关后，重启微信生效",
                     onClick = { ThemeSettings.updateApplyToWechat(!ThemeSettings.applyToWechat) },
                     trailing = {
-                        Switch(checked = ThemeSettings.applyToWechat,
+                        GlassSwitch(checked = ThemeSettings.applyToWechat,
                             onCheckedChange = ThemeSettings::updateApplyToWechat)
                     })
             }
@@ -152,8 +195,9 @@ private fun <T> WuyuAppearanceChoice(
 ) {
     var open by remember { mutableStateOf(false) }
     WuyuRow(title, description ?: label(selected), onClick = { open = true })
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
+    if (open) Dialog(onDismissRequest = { open = false }) {
+        WuyuGlassScene(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))) {
+        AlertDialogContent(
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -167,7 +211,9 @@ private fun <T> WuyuAppearanceChoice(
             }
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text("关闭") } },
-    )
+        )
+        }
+    }
 }
 
 private fun paletteName(style: AppPaletteStyle): String = when (style) {
@@ -189,8 +235,9 @@ private fun WuyuSeedPicker(onDismiss: () -> Unit) {
     var saturation by remember { mutableFloatStateOf(initial[1]) }
     var brightness by remember { mutableFloatStateOf(initial[2]) }
     val picked = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness))
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    Dialog(onDismissRequest = onDismiss) {
+        WuyuGlassScene(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))) {
+        AlertDialogContent(
         title = { Text("自选主色") },
         text = {
             Column {
@@ -212,5 +259,32 @@ private fun WuyuSeedPicker(onDismiss: () -> Unit) {
             TextButton(onClick = { ThemeSettings.updateSeedColor(picked); onDismiss() }) { Text("确定") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+        )
+        }
+    }
+}
+
+@Composable
+private fun GlassPreview() {
+    val backdrop = rememberMaterial3BlurBackdrop(!WuyuVisualPreferences.economy)
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+            .height(124.dp).clip(RoundedCornerShape(28.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.matchParentSize().m3BackdropLayer(backdrop)) {
+            drawRect(Brush.linearGradient(listOf(colors.surfaceContainer, colors.tertiaryContainer)))
+            drawCircle(colors.primary.copy(alpha = 0.64f), size.height * 0.52f, Offset(size.width * 0.18f, size.height * 0.7f))
+            drawCircle(colors.tertiary.copy(alpha = 0.6f), size.height * 0.38f, Offset(size.width * 0.84f, size.height * 0.17f))
+        }
+        Row(
+            Modifier.fillMaxWidth(0.84f).height(58.dp).wuyuGlass(backdrop = backdrop),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(MaterialSymbols.Outlined.Search, null, tint = colors.onSurface)
+            Text("玻璃预览", color = colors.onSurface)
+        }
+    }
 }
