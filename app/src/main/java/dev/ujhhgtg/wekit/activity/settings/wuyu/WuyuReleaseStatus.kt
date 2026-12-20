@@ -2,7 +2,7 @@ package dev.ujhhgtg.wekit.activity.settings.wuyu
 
 /** Release disclosure only; never changes feature switches or runtime state. */
 object WuyuReleaseStatus {
-    const val SUMMARY = "1.5.1 code27：修正旧版朋友圈跳转，新增主页与对话搜索，重做磨砂玻璃导航、卡片和材质调节。"
+    const val SUMMARY = "2.0 code28：调整主页搜索占位，按缓存完整性展开朋友圈分组，重构模块导航与液态磨砂玻璃。"
     const val STALLS = "【第13项未完成】已修部分阻塞、线程和缓存问题；莫名卡死的现场根因尚未确认，未完成复现验收。"
     const val IDENTIFICATION = "【第20项未完成】已调整标识和日志输出；实际防特征效果尚未验证，不代表防封号保证。"
     const val TABLET = "【第26项未完成】基础包已做解析检查；微信8.0.78 #8316实际热补丁兼容尚未验证，平板登录效果待实测。"
