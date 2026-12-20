@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalGlassScene
+import dev.ujhhgtg.wekit.ui.utils.theme.wuyuGlass
 import androidx.compose.runtime.CompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -116,7 +118,10 @@ fun BaseWidget(
 
     val baseShape = LocalSegmentedItemShape.current
 
-    val backgroundColor = if (selected) {
+    val glass = LocalGlassScene.current
+    val backgroundColor = if (glass) {
+        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f) else Color.Transparent
+    } else if (selected) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
         MaterialTheme.colorScheme.surfaceBright
@@ -176,7 +181,7 @@ fun BaseWidget(
         hoveredShape = baseShape
     )
 
-    val itemModifier = modifier.fillMaxWidth()
+    val itemModifier = if (glass) modifier.fillMaxWidth().wuyuGlass(baseShape) else modifier.fillMaxWidth()
 
     val leadingContent: (@Composable () -> Unit)? =
         if (icon != null || iconPlaceholder) {

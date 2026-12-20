@@ -93,8 +93,8 @@ fun GlassSettingsScaffold(
             topBar = {
                 ExpressiveCollapsingTopAppBar(
                     title = title,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        .wuyuGlass(RoundedCornerShape(28.dp)),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        .wuyuGlass(RoundedCornerShape(26.dp)),
                     navigationIcon = { if (onBack != null) ExpressiveBackButton(onClick = onBack) },
                     actions = { toolbarActions() },
                     scrollBehavior = scrollBehavior,

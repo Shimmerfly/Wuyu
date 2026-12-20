@@ -3,6 +3,10 @@ package dev.ujhhgtg.wekit.ui.utils
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import dev.ujhhgtg.wekit.activity.settings.wuyu.WuyuVisualPreferences
+import dev.ujhhgtg.wekit.activity.settings.wuyu.GlassControl
 import android.view.View
 import android.view.Window
 import androidx.activity.ComponentDialog
@@ -57,7 +61,7 @@ fun showComposeDialog(
                     WeKitLocaleProvider(mode = LocaleResourceMode.InjectedHost) {
                         val themedContent: @Composable () -> Unit = {
                             ModuleTheme {
-                                WuyuGlassScene(modifier = Modifier.wrapContentSize()) {
+                                WuyuGlassScene(modifier = Modifier.wrapContentSize(), floating = true) {
                                 Box(
                                     modifier = Modifier.wrapContentSize(),
                                     contentAlignment = Alignment.Center
@@ -77,7 +81,19 @@ fun showComposeDialog(
             }
         )
 
-        window!!.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+        window!!.apply {
+            val density = context.resources.displayMetrics.density
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !WuyuVisualPreferences.economy &&
+                windowManager.isCrossWindowBlurEnabled) {
+                setBackgroundDrawable(GradientDrawable().apply {
+                    cornerRadius = 30f * density
+                    setColor(Color.TRANSPARENT)
+                })
+                setBackgroundBlurRadius((WuyuVisualPreferences[GlassControl.BLUR] * density).toInt())
+            } else {
+                setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+            }
+        }
         show()
     }
 }

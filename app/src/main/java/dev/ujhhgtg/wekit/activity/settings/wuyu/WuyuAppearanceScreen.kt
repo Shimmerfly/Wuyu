@@ -14,6 +14,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.window.Dialog
 import com.composables.icons.materialsymbols.MaterialSymbols
-import com.composables.icons.materialsymbols.outlined.Search
 import dev.ujhhgtg.wekit.ui.content.AlertDialogContent
 import dev.ujhhgtg.wekit.ui.content.m3.BaseItemContainer
 import dev.ujhhgtg.wekit.ui.content.m3.IntNumberPickerWidget
@@ -196,7 +201,7 @@ private fun <T> WuyuAppearanceChoice(
     var open by remember { mutableStateOf(false) }
     WuyuRow(title, description ?: label(selected), onClick = { open = true })
     if (open) Dialog(onDismissRequest = { open = false }) {
-        WuyuGlassScene(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))) {
+        WuyuGlassScene(Modifier.fillMaxWidth(), floating = true) {
         AlertDialogContent(
         title = { Text(title) },
         text = {
@@ -236,7 +241,7 @@ private fun WuyuSeedPicker(onDismiss: () -> Unit) {
     var brightness by remember { mutableFloatStateOf(initial[2]) }
     val picked = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness))
     Dialog(onDismissRequest = onDismiss) {
-        WuyuGlassScene(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))) {
+        WuyuGlassScene(Modifier.fillMaxWidth(), floating = true) {
         AlertDialogContent(
         title = { Text("自选主色") },
         text = {
@@ -265,26 +270,44 @@ private fun WuyuSeedPicker(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun GlassPreview() {
+fun GlassPreview() {
     val backdrop = rememberMaterial3BlurBackdrop(!WuyuVisualPreferences.economy)
     val colors = MaterialTheme.colorScheme
+    var width by remember { mutableFloatStateOf(1f) }
+    var sample by remember { mutableFloatStateOf(0.32f) }
+    val drag = rememberDraggableState { distance ->
+        sample = (sample + distance / width).coerceIn(0.06f, 0.94f)
+    }
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-            .height(124.dp).clip(RoundedCornerShape(28.dp)),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            .height(156.dp).clip(RoundedCornerShape(28.dp))
+            .onSizeChanged { width = it.width.coerceAtLeast(1).toFloat() }
+            .draggable(drag, Orientation.Horizontal),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.matchParentSize().m3BackdropLayer(backdrop)) {
+            val w = size.width
+            val h = size.height
+            val x = sample * w
             drawRect(Brush.linearGradient(listOf(colors.surfaceContainer, colors.tertiaryContainer)))
-            drawCircle(colors.primary.copy(alpha = 0.64f), size.height * 0.52f, Offset(size.width * 0.18f, size.height * 0.7f))
-            drawCircle(colors.tertiary.copy(alpha = 0.6f), size.height * 0.38f, Offset(size.width * 0.84f, size.height * 0.17f))
+            drawCircle(colors.primary.copy(alpha = 0.68f), h * 0.55f, Offset(x, h * 0.66f))
+            drawCircle(colors.tertiary.copy(alpha = 0.56f), h * 0.45f, Offset(w - x, h * 0.18f))
+            val wave = Path().apply {
+                moveTo(-w * 0.1f, 0.9f * h)
+                cubicTo(x, -h, w - x, h * 1.75f, w * 1.1f, 0.05f * h)
+            }
+            drawPath(wave, colors.surface.copy(alpha = 0.8f), style = Stroke(width = 3.dp.toPx()))
         }
-        Row(
-            Modifier.fillMaxWidth(0.84f).height(58.dp).wuyuGlass(backdrop = backdrop),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        Column(
+            Modifier.fillMaxWidth(0.80f).wuyuGlass(backdrop = backdrop, overContent = true)
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(MaterialSymbols.Outlined.Search, null, tint = colors.onSurface)
-            Text("玻璃预览", color = colors.onSurface)
+            Text(if (backdrop == null) "轻量半透明" else WuyuVisualPreferences.glassMaterial.title + " · 液态玻璃",
+                color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
+            Text("左右滑动，查看背景变化", color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }

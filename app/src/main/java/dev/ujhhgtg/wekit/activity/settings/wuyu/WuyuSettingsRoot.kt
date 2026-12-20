@@ -23,12 +23,40 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.Dialog
+import dev.ujhhgtg.wekit.ui.content.AlertDialogContent
+import dev.ujhhgtg.wekit.ui.utils.theme.WuyuGlassScene
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.animation.core.snap
+import dev.ujhhgtg.wekit.ui.content.m3.BaseWidget
+import com.composables.icons.materialsymbols.outlined.Chat
+import com.composables.icons.materialsymbols.outlined.Chevron_right
+import com.composables.icons.materialsymbols.outlined.Extension
+import com.composables.icons.materialsymbols.outlined.Folder
+import com.composables.icons.materialsymbols.outlined.Groups
+import com.composables.icons.materialsymbols.outlined.History
+import com.composables.icons.materialsymbols.outlined.Info
+import com.composables.icons.materialsymbols.outlined.Manage_search
+import com.composables.icons.materialsymbols.outlined.Notifications
+import com.composables.icons.materialsymbols.outlined.Settings
 import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
 import dev.ujhhgtg.wekit.ui.content.m3.SegmentedColumn
 import dev.ujhhgtg.wekit.ui.content.m3.SwitchWidget
@@ -165,8 +193,12 @@ fun WuyuSettingsRoot(
     fun push(next: WuyuRoute) { stack.add(next) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onFinish() }
 
-    BackHandler(enabled = stack.size > 1 || (route == WuyuRoute.Root && query.isNotEmpty())) {
-        if (route == WuyuRoute.Root && query.isNotEmpty()) query = "" else back()
+    fun closeSearch() {
+        searchOpen = false
+        query = ""
+    }
+    BackHandler(enabled = stack.size > 1 || searchOpen) {
+        if (route == WuyuRoute.Root && searchOpen) closeSearch() else back()
     }
 
     pageStates.SaveableStateProvider(route.savedKey()) {
@@ -177,11 +209,8 @@ fun WuyuSettingsRoot(
             query = query,
             searchOpen = searchOpen,
             onQueryChange = { query = it },
-            onSearchToggle = {
-                searchOpen = !searchOpen
-                if (!searchOpen) query = ""
-            },
-            onBack = onFinish,
+            onSearchToggle = { if (searchOpen) closeSearch() else searchOpen = true },
+            onBack = { if (searchOpen) closeSearch() else onFinish() },
             onCategory = { push(WuyuRoute.Category(it)) },
             onFeature = { push(if (it == "音频转码器") WuyuRoute.Transcode else WuyuRoute.Feature(it)) },
             onService = { push(WuyuRoute.Service(it)) },
@@ -235,18 +264,29 @@ fun WuyuSettingsRoot(
         WuyuRoute.Updates -> WuyuUpdatesScreen(activity, ::back)
         WuyuRoute.Transcode -> WuyuAudioTranscoderScreen(activity, ::back)
         WuyuRoute.Announcement -> WuyuPage("遥遥领先公告", ::back) {
-            WuyuDescription("1.4.1 更新公告", WuyuAnnouncement.CONTENT)
+            LazyColumn {
+                item { WuyuDescription("更新内容", WuyuReleaseStatus.SUMMARY) }
+                item { WuyuDescription("公告", WuyuAnnouncement.CONTENT) }
+            }
         }
     }
     }
-    if (showAnnouncement) AlertDialog(
-        onDismissRequest = { showAnnouncement = false; KvStore.putBool(WuyuAnnouncement.SEEN_KEY, true) },
-        title = { Text("遥遥领先公告") }, text = { Text(WuyuAnnouncement.CONTENT) },
-        confirmButton = { TextButton(onClick = {
+    if (showAnnouncement) {
+        val dismiss = {
             showAnnouncement = false
             KvStore.putBool(WuyuAnnouncement.SEEN_KEY, true)
-        }) { Text("我知道了") } },
-    )
+            Unit
+        }
+        Dialog(onDismissRequest = dismiss) {
+            WuyuGlassScene(Modifier.fillMaxWidth(), floating = true) {
+                AlertDialogContent(
+                    title = { Text("遥遥领先公告") },
+                    text = { Text(WuyuAnnouncement.CONTENT, Modifier.verticalScroll(rememberScrollState())) },
+                    confirmButton = { TextButton(onClick = dismiss) { Text("我知道了") } },
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -295,7 +335,12 @@ private fun WuyuHomeScreen(
     }
 
     WuyuPage(
-        title = "遥遥领先",
+        title = if (searchOpen) "搜索" else when (rootTab) {
+            1 -> "功能"
+            2 -> "外观"
+            3 -> "我的"
+            else -> "遥遥领先"
+        },
         onBack = onBack,
         toolbarActions = {
             IconButton(onClick = onSearchToggle) {
@@ -309,154 +354,196 @@ private fun WuyuHomeScreen(
     ) {
         val scene = LocalWuyuGlass.current
         // Only record the scrollable content, not the bar that samples it.
-        val feed = if (scene != null && query.isBlank()) rememberLayerBackdrop() else null
+        val feed = if (scene != null && !searchOpen) rememberLayerBackdrop() else null
         val barBackdrop = if (scene != null && feed != null) rememberCombinedBackdrop(scene, feed) else scene
+        // Keep the four tab positions independent; opening search must always reveal the field.
+        val tabStates = listOf(
+            rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState(),
+        )
+        val searchState = rememberLazyListState()
+        LaunchedEffect(searchOpen) { if (searchOpen) searchState.scrollToItem(0) }
         Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().m3BackdropLayer(feed),
-            contentPadding = PaddingValues(bottom = 116.dp),
-        ) {
-            if (searchOpen) {
-                item {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        placeholder = { Text("搜索功能、服务和扩展包") },
-                        leadingIcon = { Icon(MaterialSymbols.Outlined.Search, null) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
-                        ),
-                        modifier = Modifier.fillMaxWidth().padding(16.dp).wuyuGlass(),
-                    )
+            LazyColumn(
+                state = if (searchOpen) searchState else tabStates[rootTab],
+                modifier = Modifier.fillMaxSize().m3BackdropLayer(feed),
+                contentPadding = PaddingValues(top = 4.dp, bottom = if (searchOpen) 24.dp else 104.dp),
+            ) {
+                if (searchOpen) {
+                    item(key = "searchField") {
+                        val focus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            placeholder = { Text("搜索功能、服务和扩展包") },
+                            leadingIcon = { Icon(MaterialSymbols.Outlined.Search, null) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(16.dp).wuyuGlass(RoundedCornerShape(28.dp)).focusRequester(focus),
+                        )
+                    }
                 }
-            }
-            if (query.isNotBlank()) {
-                item { WuyuSectionHeader("搜索结果", "${searchResults.size + packResults.size} 项") }
-                items(searchResults, key = { it.technicalId }) { entry ->
-                    WuyuRow(
-                        title = entry.title,
-                        description = entry.description,
-                        onClick = {
-                            if (entry.isSetting) onFeature(entry.technicalId) else onService(entry.technicalId)
-                        },
-                    )
-                }
-                items(packResults, key = { "pack:${it.id}" }) { pack ->
-                    WuyuRow(pack.title, pack.description, onClick = { onPack(pack.id) })
-                }
-                if (searchResults.isEmpty() && packResults.isEmpty()) {
-                    item { WuyuEmpty("没有找到相关内容") }
-                }
-            } else when (rootTab) {
-                0 -> {
-                    val enabledCount = featureById.values.filterIsInstance<SwitchFeature>().count { it.isEnabled }
+                if (query.isNotBlank()) {
+                    item { WuyuSectionHeader("搜索结果", "${searchResults.size + packResults.size} 项") }
+                    items(searchResults, key = { it.technicalId }) { entry ->
+                        WuyuRow(
+                            title = entry.title,
+                            description = entry.description,
+                            onClick = {
+                                if (entry.isSetting) onFeature(entry.technicalId) else onService(entry.technicalId)
+                            },
+                        )
+                    }
+                    items(packResults, key = { "pack:${it.id}" }) { pack ->
+                        WuyuRow(pack.title, pack.description, onClick = { onPack(pack.id) })
+                    }
+                    if (searchResults.isEmpty() && packResults.isEmpty()) {
+                        item { WuyuEmpty("没有找到相关内容") }
+                    }
+                } else if (searchOpen) {
+                    item { WuyuSectionHeader("快速查找") }
                     item {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                                .wuyuGlass().padding(horizontal = 20.dp, vertical = 22.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Box(Modifier.size(52.dp).background(colors.accent.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
-                                contentAlignment = Alignment.Center) {
-                                Text("W", fontSize = 26.sp, color = colors.accent,
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        SegmentedColumn {
+                            item { NavigationItem("已启用功能", MaterialSymbols.Outlined.Check_circle) { onCategory("enabled") } }
+                            item { NavigationItem("朋友圈", MaterialSymbols.Outlined.Camera) { onCategory("moments") } }
+                            item { NavigationItem("外观与配色", MaterialSymbols.Outlined.Imagesearch_roller, onClick = onAppearance) }
+                        }
+                    }
+                } else when (rootTab) {
+                    0 -> {
+                        val enabledCount = settings.count {
+                            val feature = featureById[it.technicalId]
+                            feature is SwitchFeature && feature.isEnabled
+                        }
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                .wuyuGlass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("已启用", color = colors.secondary, fontSize = 13.sp)
+                                        Row(verticalAlignment = Alignment.Bottom) {
+                                            Text(enabledCount.toString(), color = colors.text, fontSize = 36.sp,
+                                                lineHeight = 42.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(" 项功能", color = colors.secondary, fontSize = 14.sp,
+                                                modifier = Modifier.padding(bottom = 5.dp))
+                                        }
+                                    }
+                                    Text("Wuyu  ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}",
+                                        color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.background(colors.accent.copy(alpha = 0.10f),
+                                            RoundedCornerShape(20.dp)).padding(horizontal = 13.dp, vertical = 7.dp))
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WuyuQuickAction("已启用", MaterialSymbols.Outlined.Check_circle, Modifier.weight(1f)) {
+                                        onCategory("enabled")
+                                    }
+                                    WuyuQuickAction("朋友圈", MaterialSymbols.Outlined.Camera, Modifier.weight(1f)) {
+                                        onCategory("moments")
+                                    }
+                                    WuyuQuickAction("外观", MaterialSymbols.Outlined.Tune, Modifier.weight(1f), onAppearance)
+                                }
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Wuyu  ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}", color = colors.text,
-                                    fontSize = 21.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                Text("已启用 $enabledCount 项功能", color = colors.secondary, fontSize = 13.sp)
+                        }
+                        item {
+                            SegmentedColumn(title = "微信搜索") {
+                                listOf("主页搜索框", "对话搜索聊天记录").forEach { id ->
+                                    val feature = featureById[id] as? SwitchFeature ?: return@forEach
+                                    val entry = WuyuCatalog.byTechnicalId.getValue(id)
+                                    item(key = id) {
+                                        SwitchWidget(
+                                            icon = if (id == "主页搜索框") MaterialSymbols.Outlined.Search else MaterialSymbols.Outlined.Chat,
+                                            title = entry.title, description = entry.description,
+                                            checked = wuyuChecked(feature), trailingDivider = true,
+                                            onClick = { onFeature(id) },
+                                            onCheckedChange = { wuyuToggle(feature, it, activity) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            SegmentedColumn(title = "常用入口") {
+                                item { NavigationItem("全部功能", MaterialSymbols.Outlined.Tune, "${settings.size} 项可配置功能") { onRootTabChange(1) } }
+                                item { NavigationItem("遥遥领先公告", MaterialSymbols.Outlined.Notifications, onClick = onAnnouncement) }
+                                item { NavigationItem("本机解析", MaterialSymbols.Outlined.Manage_search, "检查、更新与失败详情", onDexUpdate) }
+                            }
+                        }
+                        item {
+                            SegmentedColumn(title = "群聊工具") {
+                                item { NavigationItem("隐藏 @ 与引用提醒", MaterialSymbols.Outlined.Chat) { onFeature("@所有人") } }
+                                item { NavigationItem("关键词 @全体", MaterialSymbols.Outlined.Notifications) { onFeature("自动回复") } }
+                                item { NavigationItem("成员与改名提醒", MaterialSymbols.Outlined.Groups) { onFeature("群成员行为监控") } }
                             }
                         }
                     }
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            WuyuQuickAction("已启用", MaterialSymbols.Outlined.Check_circle, Modifier.weight(1f)) {
-                                onCategory("enabled")
+                    1 -> {
+                        item { WuyuSectionHeader("功能分类", "${settings.size} 项") }
+                        item { WuyuRow("已启用功能", "查看并管理当前开启的功能", onClick = { onCategory("enabled") }) }
+                        item { WuyuRow("新功能", "查看近期加入的功能", onClick = { onCategory("new") }) }
+                        if (!dashboard) {
+                            items(WuyuMenu.categories.chunked(5), key = { "group:" + it.first().id }) { group ->
+                                SegmentedColumn {
+                                    group.forEach { category ->
+                                        item(key = category.id) {
+                                            WuyuCategoryRow(category, counts[category.id] ?: 0, onCategory)
+                                        }
+                                    }
+                                }
                             }
-                            WuyuQuickAction("朋友圈", MaterialSymbols.Outlined.Camera, Modifier.weight(1f)) {
-                                onCategory("moments")
-                            }
-                            WuyuQuickAction("外观", MaterialSymbols.Outlined.Tune, Modifier.weight(1f), onAppearance)
-                        }
-                    }
-                    item {
-                        SegmentedColumn(title = "微信搜索") {
-                            listOf("主页搜索框", "对话搜索聊天记录").forEach { id ->
-                                val feature = featureById[id] as? SwitchFeature ?: return@forEach
-                                val entry = WuyuCatalog.byTechnicalId.getValue(id)
-                                item(key = id) {
-                                    SwitchWidget(
-                                        icon = MaterialSymbols.Outlined.Search,
-                                        title = entry.title, description = entry.description,
-                                        checked = wuyuChecked(feature), trailingDivider = true,
-                                        onClick = { onFeature(id) },
-                                        onCheckedChange = { wuyuToggle(feature, it, activity) },
-                                    )
+                        } else {
+                            WuyuMenu.categories.forEach { category ->
+                                item(key = "category:${category.id}") {
+                                    val expanded = category.id in expandedCategories
+                                    WuyuRow(category.title,
+                                        "${counts[category.id] ?: 0} 项功能 · ${if (expanded) "点击收起" else "点击展开"}",
+                                        onClick = { expandedCategories = if (expanded) expandedCategories - category.id else expandedCategories + category.id })
+                                }
+                                if (category.id in expandedCategories) {
+                                    items(wuyuCategoryEntries(category.id), key = { "dashboard:${category.id}:${it.technicalId}" }) { entry ->
+                                        WuyuFeatureListRow(entry, featureById[entry.technicalId], activity) { onFeature(entry.technicalId) }
+                                    }
                                 }
                             }
                         }
                     }
-                    item { WuyuSectionHeader("常用入口") }
-                    item { WuyuRow("全部功能", "${settings.size} 项可配置功能", onClick = { onRootTabChange(1) }) }
-                    item { WuyuRow("遥遥领先公告", WuyuAnnouncement.CONTENT, onClick = onAnnouncement) }
-                    item { WuyuRow("Wuyu 自研解析", "本机检查与更新，显示进度及失败详情", onClick = onDexUpdate) }
-                    item { WuyuSectionHeader("重点功能") }
-                    item { WuyuRow("隐藏 @ · 引用提醒 · 全体提醒", "成员选择、隐藏名字与指定群自动提醒", onClick = { onFeature("@所有人") }) }
-                    item { WuyuRow("关键词 @全体", "配置关键词、群范围和全体提醒", onClick = { onFeature("自动回复") }) }
-                    item { WuyuRow("成员与改名提醒", "好友昵称变化、进群和退群提示", onClick = { onFeature("群成员行为监控") }) }
-                }
-                1 -> {
-                    item { WuyuSectionHeader("功能分类", "${settings.size} 项") }
-                    item { WuyuRow("已启用功能", "查看并管理当前开启的功能", onClick = { onCategory("enabled") }) }
-                    item { WuyuRow("新功能", "查看近期加入的功能", onClick = { onCategory("new") }) }
-                    WuyuMenu.categories.forEach { category ->
-                        item(key = "category:${category.id}") {
-                            if (!dashboard) WuyuCategoryRow(category, counts[category.id] ?: 0, onCategory)
-                            else WuyuRow(category.title,
-                                "${counts[category.id] ?: 0} 项功能 · ${if (category.id in expandedCategories) "点击收起" else "点击展开"}",
-                                onClick = { expandedCategories = if (category.id in expandedCategories) expandedCategories - category.id else expandedCategories + category.id })
+                    2 -> {
+                        item { GlassPreview() }
+                        item {
+                            SegmentedColumn(title = "个性化") {
+                                item { NavigationItem("外观与配色", MaterialSymbols.Outlined.Imagesearch_roller,
+                                    "液态玻璃 · ${WuyuVisualPreferences.glassMaterial.title}", onAppearance) }
+                                item { NavigationItem("首页布局", MaterialSymbols.Outlined.Home, WuyuVisualPreferences.homeLayout.title, onAppearance) }
+                                item { NavigationItem("微信主题包", MaterialSymbols.Outlined.Folder, "导入、预览和切换", onThemes) }
+                            }
                         }
-                        if (dashboard && category.id in expandedCategories) {
-                            items(wuyuCategoryEntries(category.id), key = { "dashboard:${category.id}:${it.technicalId}" }) { entry ->
-                                WuyuFeatureListRow(entry, featureById[entry.technicalId], activity) { onFeature(entry.technicalId) }
+                    }
+                    else -> {
+                        item {
+                            SegmentedColumn(title = "管理") {
+                                item { NavigationItem("配置与管理", MaterialSymbols.Outlined.Settings, "备份、恢复、语言与解析", onManagement) }
+                                item { NavigationItem("运行日志", MaterialSymbols.Outlined.History, onClick = onLogs) }
+                                item { NavigationItem("状态与关于", MaterialSymbols.Outlined.Info, dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME, onStatus) }
+                            }
+                        }
+                        item {
+                            SegmentedColumn(title = "更多") {
+                                item { NavigationItem("内部服务", MaterialSymbols.Outlined.Tune, "${services.size} 项服务", onServices) }
+                                item { NavigationItem("扩展包", MaterialSymbols.Outlined.Extension, "${WuyuMenu.packs.size} 个扩展包", onPacks) }
                             }
                         }
                     }
                 }
-                2 -> {
-                    item { WuyuSectionHeader("个性化") }
-                    item { WuyuRow("外观与配色", "主题色、深浅模式、液态玻璃", onClick = onAppearance) }
-                    item { WuyuRow("微信主题包", "导入、预览和切换主题", onClick = onThemes) }
-                    item { WuyuRow("首页显示方式", WuyuVisualPreferences.homeLayout.title, onClick = onAppearance) }
-                    item { WuyuSectionHeader("玻璃效果") }
-                    item {
-                        WuyuRow("液态玻璃强度", WuyuVisualPreferences.glassMaterial.title,
-                            onClick = onAppearance)
-                    }
-                }
-                else -> {
-                    item { WuyuSectionHeader("遥遥领先", dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME) }
-                    item { WuyuRow("配置与管理", "备份、恢复、语言与解析设置", onClick = onManagement) }
-                    item { WuyuRow("运行日志", "运行与崩溃日志、分享和保存", onClick = onLogs) }
-                    item { WuyuRow("状态与关于", "版本、加载环境和更新", onClick = onStatus) }
-                    item { WuyuRow("内部服务", "${services.size} 项运行服务", onClick = onServices) }
-                    item { WuyuRow("扩展包", "${WuyuMenu.packs.size} 个可管理扩展包", onClick = onPacks) }
-                }
+                item { Spacer(Modifier.height(18.dp)) }
             }
-            item { Spacer(Modifier.height(18.dp)) }
-        }
-        if (query.isBlank()) WuyuRootBottomBar(
-            selectedIndex = rootTab,
-            backdrop = barBackdrop,
-            onSelected = onRootTabChange,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-        )
+            if (!searchOpen) WuyuRootBottomBar(
+                selectedIndex = rootTab,
+                backdrop = barBackdrop,
+                onSelected = onRootTabChange,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 8.dp)
+                    .navigationBarsPadding(),
+            )
         }
     }
 }
@@ -470,7 +557,7 @@ private fun WuyuQuickAction(
 ) {
     val colors = wuyuColors()
     Column(
-        modifier = modifier.wuyuGlass().clickable(onClick = onClick)
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface.copy(alpha = 0.46f)).clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -494,53 +581,84 @@ private fun WuyuRootBottomBar(
         "外观" to MaterialSymbols.Outlined.Imagesearch_roller,
         "我的" to MaterialSymbols.Outlined.Account_circle,
     )
-    Row(
-        modifier = modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(34.dp), backdrop, true).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    val motion = !WuyuVisualPreferences.economy && WuyuVisualPreferences[GlassControl.MOTION] > 0
+    val position by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = if (motion) spring(stiffness = 440f, dampingRatio = 0.78f) else snap(),
+        label = "glassTabPosition",
+    )
+    BoxWithConstraints(
+        modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(36.dp), backdrop, true).padding(6.dp)
     ) {
-        items.forEachIndexed { index, (label, icon) ->
-            val selected = selectedIndex == index
-            val selectedProgress by animateFloatAsState(
-                targetValue = if (selected) 1f else 0f,
-                animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
-                label = "wuyuTabIndicator",
-            )
-            val iconScale by animateFloatAsState(
-                targetValue = if (selected) 1.08f else 1f,
-                animationSpec = spring(stiffness = 420f, dampingRatio = 0.68f),
-                label = "wuyuTabIcon",
-            )
-            Column(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
-                    .background(colors.accent.copy(alpha = selectedProgress * 0.16f))
-                    .border(0.8.dp, Color.White.copy(alpha = selectedProgress * 0.55f), RoundedCornerShape(24.dp))
-                    .clickable { onSelected(index) }.padding(vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Icon(icon, contentDescription = label, tint = if (selected) colors.accent else colors.secondary,
-                    modifier = Modifier.size(20.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale })
-                Text(label, color = if (selected) colors.accent else colors.secondary,
-                    fontSize = 10.sp, fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold
-                    else androidx.compose.ui.text.font.FontWeight.Normal)
+        val tabWidth = maxWidth / items.size.toFloat()
+        val capsule = RoundedCornerShape(28.dp)
+        // Single moving lens, always beneath both label and icon; the feed excludes the dock.
+        Box(
+            Modifier.offset { IntOffset((position * tabWidth.toPx()).roundToInt(), 0) }
+                .width(tabWidth).height(56.dp)
+                .graphicsLayer {
+                    val stretch = kotlin.math.abs(position - selectedIndex).coerceAtMost(1f)
+                    scaleX = 1f + stretch * 0.09f
+                    scaleY = 1f - stretch * 0.08f
+                }
+                .wuyuGlass(capsule, backdrop, true)
+                .background(colors.accent.copy(alpha = 0.13f))
+        )
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            items.forEachIndexed { index, (label, icon) ->
+                val selected = selectedIndex == index
+                val tint = if (selected) colors.accent else colors.secondary
+                val iconScale by animateFloatAsState(if (selected && motion) 1.1f else 1f,
+                    animationSpec = spring(stiffness = 520f), label = "glassTabIcon")
+                Column(
+                    Modifier.weight(1f).height(56.dp).clip(capsule)
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelected(index) }),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint,
+                        modifier = Modifier.size(21.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale })
+                    Text(label, color = tint, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                }
             }
         }
     }
 }
 
 @Composable
+private fun NavigationItem(title: String, icon: ImageVector, detail: String? = null, onClick: () -> Unit) {
+    val colors = wuyuColors()
+    BaseWidget(
+        title = title, icon = icon, iconColor = colors.accent, description = detail,
+        onClick = onClick, trailingContent = {
+            Icon(MaterialSymbols.Outlined.Chevron_right, contentDescription = null,
+                tint = colors.secondary.copy(alpha = 0.72f))
+        },
+    )
+}
+
+@Composable
 private fun WuyuCategoryRow(category: WuyuCategory, count: Int, onCategory: (String) -> Unit) {
     val colors = wuyuColors()
-    WuyuRow(
-        title = category.title,
+    val icon = when (category.id) {
+        "moments", "channels" -> MaterialSymbols.Outlined.Camera
+        "chat", "autoreply", "voip" -> MaterialSymbols.Outlined.Chat
+        "contacts", "groups" -> MaterialSymbols.Outlined.Groups
+        "themes", "stickers" -> MaterialSymbols.Outlined.Imagesearch_roller
+        "notifications", "blocked" -> MaterialSymbols.Outlined.Notifications
+        "privacy", "custom" -> MaterialSymbols.Outlined.Account_circle
+        "automation", "unrecall" -> MaterialSymbols.Outlined.History
+        "miniapps", "experimental" -> MaterialSymbols.Outlined.Extension
+        else -> MaterialSymbols.Outlined.Tune
+    }
+    BaseWidget(
+        title = category.title, icon = icon, iconColor = colors.accent,
         onClick = { onCategory(category.id) },
-        trailing = {
-            Row(
-                Modifier.background(colors.accent.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("$count 项", color = colors.accent, fontSize = 13.sp)
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$count 项", color = colors.secondary, fontSize = 13.sp)
+                Icon(MaterialSymbols.Outlined.Chevron_right, contentDescription = null, tint = colors.secondary)
             }
         },
     )
@@ -562,9 +680,15 @@ private fun WuyuCategoryScreen(
         LazyColumn {
             item { WuyuSectionHeader("功能", "${entries.size} 项") }
             if (entries.isEmpty()) item { WuyuEmpty("当前分类暂无功能") }
-            items(entries, key = { it.technicalId }) { entry ->
-                WuyuFeatureListRow(entry, featureById[entry.technicalId], activity) {
-                    onFeature(entry.technicalId)
+            items(entries.chunked(6), key = { it.first().technicalId }) { group ->
+                SegmentedColumn {
+                    group.forEach { entry ->
+                        item(key = entry.technicalId) {
+                            WuyuFeatureListRow(entry, featureById[entry.technicalId], activity) {
+                                onFeature(entry.technicalId)
+                            }
+                        }
+                    }
                 }
             }
             item { Spacer(Modifier.height(18.dp)) }
@@ -581,17 +705,16 @@ private fun WuyuFeatureListRow(
 ) {
     val switchFeature = feature as? SwitchFeature
     if (switchFeature != null && !(switchFeature is ClickableFeature && switchFeature.noSwitchWidget)) {
-        val checked = wuyuChecked(switchFeature)
-        WuyuRow(
-            title = entry.title,
-            description = entry.description,
-            onClick = onOpen,
-            trailing = {
-                GlassSwitch(checked = checked, onCheckedChange = { wuyuToggle(switchFeature, it, activity) })
-            },
+        SwitchWidget(
+            title = entry.title, description = entry.description,
+            onClick = onOpen, checked = wuyuChecked(switchFeature), trailingDivider = true,
+            onCheckedChange = { wuyuToggle(switchFeature, it, activity) },
         )
     } else {
-        WuyuRow(entry.title, entry.description, onClick = onOpen, enabled = feature != null)
+        BaseWidget(title = entry.title, description = entry.description, onClick = onOpen,
+            enabled = feature != null, trailingContent = {
+                Icon(MaterialSymbols.Outlined.Chevron_right, contentDescription = null)
+            })
     }
 }
 
@@ -622,17 +745,20 @@ private fun WuyuFeatureScreen(
                 if (switchFeature != null && !(clickableFeature?.noSwitchWidget ?: false)) {
                     item {
                         val checked = wuyuChecked(switchFeature)
-                        WuyuRow(
-                            title = "启用功能",
-                            description = if (!checked) "已关闭" else if (feature.isActive) "当前进程运行中" else "已保存启用配置，当前未运行；请查看解析状态与日志",
-                            onClick = { wuyuToggle(switchFeature, !checked, activity) },
-                            trailing = {
-                                GlassSwitch(
+                        SegmentedColumn {
+                            item {
+                                SwitchWidget(
+                                    title = "启用功能",
+                                    description = when {
+                                        !checked -> "已关闭"
+                                        feature.isActive -> "当前进程运行中"
+                                        else -> "已保存，当前未运行。请检查解析状态与日志。"
+                                    },
                                     checked = checked,
                                     onCheckedChange = { wuyuToggle(switchFeature, it, activity) },
                                 )
-                            },
-                        )
+                            }
+                        }
                     }
                 }
                 if (clickableFeature != null) {

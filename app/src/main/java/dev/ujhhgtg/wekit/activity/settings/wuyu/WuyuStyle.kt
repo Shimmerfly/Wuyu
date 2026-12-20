@@ -86,11 +86,11 @@ fun WuyuSectionHeader(title: String, detail: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 9.dp),
+            .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, modifier = Modifier.weight(1f), color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         if (detail != null) Text(detail, color = colors.secondary, fontSize = 12.sp)
     }
 }
@@ -120,13 +120,13 @@ fun WuyuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 4.dp)
+            .graphicsLayer { scaleX = scale; scaleY = 1f - (1f - scale) * 0.65f }
             .then(if (grouped) Modifier.clip(shape).background(colors.surface.copy(alpha = 0.9f))
                 .border(0.5.dp, colors.line.copy(alpha = 0.45f), shape) else Modifier.wuyuGlass(shape))
             .clickable(interactionSource = interaction, indication = null,
                 enabled = enabled && onClick != null) { onClick?.invoke() }
-            .heightIn(min = if (compact) 52.dp else 64.dp)
+            .heightIn(min = if (compact) 52.dp else 62.dp)
             .padding(start = 18.dp, end = 18.dp, top = if (compact) 8.dp else 12.dp, bottom = if (compact) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -138,8 +138,8 @@ fun WuyuRow(
                 Text(
                     description,
                     color = colors.secondary,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
                     maxLines = if (compact) 1 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -171,11 +171,14 @@ fun WuyuDescription(title: String, description: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .wuyuGlass()
-            .padding(horizontal = 22.dp, vertical = 24.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
-        Text(title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.width(4.dp).height(17.dp).background(colors.accent, RoundedCornerShape(2.dp)))
+            Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
         if (description.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             Text(description, color = colors.secondary, fontSize = 14.sp, lineHeight = 21.sp)

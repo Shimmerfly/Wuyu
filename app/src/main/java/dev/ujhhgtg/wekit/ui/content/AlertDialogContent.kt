@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -45,22 +44,22 @@ fun AlertDialogContent(
             .wuyuGlass(MaterialTheme.shapes.extraLarge)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp)
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (icon != null) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(contentAlignment = Alignment.Center) {
                         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
                             icon()
                         }
                     }
                 }
                 title?.let {
-                    val customStyle = MaterialTheme.typography.headlineSmall.copy(
+                    val customStyle = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold
                     )
                     CompositionLocalProvider(LocalTextStyle provides customStyle) {
@@ -68,8 +67,6 @@ fun AlertDialogContent(
                     }
                 }
             }
-
-            HorizontalDivider(Modifier.padding(top = 12.dp))
 
             text?.let {
                 val bodyStyle = MaterialTheme.typography.bodyMedium
@@ -86,7 +83,7 @@ fun AlertDialogContent(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
                 val buttonTextStyle = MaterialTheme.typography.labelLarge
