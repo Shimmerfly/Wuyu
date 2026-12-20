@@ -17,6 +17,7 @@ import dev.ujhhgtg.wekit.dexkit.dsl.dexMethod
 import dev.ujhhgtg.wekit.features.core.ClickableFeature
 import dev.ujhhgtg.wekit.features.core.FeatureCategoryIds
 import dev.ujhhgtg.wekit.features.core.FeaturesLoader
+import dev.ujhhgtg.wekit.features.items.moments.DisableMomentsFolding
 import dev.ujhhgtg.wekit.ui.content.AlertDialogContent
 import dev.ujhhgtg.wekit.ui.content.TextButton
 import dev.ujhhgtg.wekit.ui.content.m3.DropDownMenuWidget
@@ -54,6 +55,11 @@ object NativeExperimentSettings : ClickableFeature(), IResolveDex {
         listOf(normalRead, multiRead).forEach { read ->
             read.hookBefore {
                 val key = args[0] as? String ?: return@hookBefore
+                // The timeline's integer getter reads this named string before parsing it.
+                if (key == "clicfg_sns_ws_un_fold_total_switch" && DisableMomentsFolding.requestUnfoldedFeed) {
+                    result = "1"
+                    return@hookBefore
+                }
                 val value = values[key] ?: return@hookBefore
                 seen.add(key)
                 result = value

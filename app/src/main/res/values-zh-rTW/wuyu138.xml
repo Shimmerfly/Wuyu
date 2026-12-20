@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wuyu138_moments_unfold_name">強制使用舊版朋友圈</string>
-    <string name="wuyu138_moments_unfold_description">開啟朋友圈時改用微信舊版時間線；保留原功能開關與設定狀態。</string>
-    <string name="wuyu138_legacy_timeline_missing">目前微信版本找不到舊版朋友圈頁面。</string>
+    <string name="wuyu138_moments_unfold_description">優先使用舊版頁面；舊版已移除時，在新版時間線請求逐條顯示。</string>
+    <string name="wuyu138_legacy_timeline_missing">舊版無法使用，逐條顯示服務未就緒，保留微信原頁面。</string>
+    <string name="wuyu138_moments_compat">微信已移除舊版頁面，已在新版請求逐條顯示。</string>
 </resources>

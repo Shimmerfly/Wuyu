@@ -5,8 +5,9 @@
     <string name="wuyu138_welcome_name">入群欢迎语</string>
     <string name="wuyu138_welcome_description">为指定群的新成员发送模板欢迎语，支持延迟与账号独立白名单</string>
     <string name="wuyu138_moments_unfold_name">Force legacy Moments timeline</string>
-    <string name="wuyu138_moments_unfold_description">Open WeChat’s classic Moments timeline whenever the newer timeline is launched.</string>
-    <string name="wuyu138_legacy_timeline_missing">This WeChat version does not contain the classic Moments timeline.</string>
+    <string name="wuyu138_moments_unfold_description">Prefer classic Moments. If unavailable, request individual posts on the current timeline.</string>
+    <string name="wuyu138_legacy_timeline_missing">Classic Moments unavailable. Keeping the regular timeline.</string>
+    <string name="wuyu138_moments_compat">Classic Moments unavailable. Requesting individual posts on the current timeline.</string>
     <string name="wuyu138_official_dot_name">隐藏公众号未读红点</string>
     <string name="wuyu138_official_dot_description">隐藏会话列表公众号入口红点，保留未读记录</string>
 </resources>
