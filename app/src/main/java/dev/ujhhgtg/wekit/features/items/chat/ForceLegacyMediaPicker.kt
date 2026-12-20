@@ -21,13 +21,17 @@ object ForceLegacyMediaPicker : SwitchFeature(), IResolveDex {
     private val legacyRedirect by dexMethod()
 
     override fun resolveDex(dexKit: WuyuDexBridge) {
-        momentsNewAlbum.setDescriptor(dexKit.findMethod {
-            matcher {
-                returnType = "boolean"
-                paramCount = 0
-                usingEqStrings("enableNewAlbumAll", "enableNewAlbumAll:")
-            }
-        }.single())
+        // GalleryEntryUI predates the Moments album experiment. Only an absent
+        // experiment is optional; a changed signature or duplicate anchor is an error.
+        val gates = dexKit.findMethod { matcher { usingEqStrings("enableNewAlbumAll") } }
+        if (gates.isEmpty()) {
+            momentsNewAlbum.setPlaceholderDescriptor(true, "Host predates the Moments album gate")
+        } else {
+            val gate = gates.single()
+            check(gate.returnTypeName == "boolean" && gate.paramCount == 0 &&
+                "enableNewAlbumAll:" in gate.usingStrings) { "Unexpected Moments album gate: $gate" }
+            momentsNewAlbum.setDescriptor(gate)
+        }
         normalRead.setDescriptor(NativeExperimentReads.normal(dexKit))
         multiRead.setDescriptor(NativeExperimentReads.multi(dexKit))
         val gallery = checkNotNull(dexKit.getClassData("com.tencent.mm.plugin.gallery.ui.GalleryEntryUI"))
@@ -38,7 +42,7 @@ object ForceLegacyMediaPicker : SwitchFeature(), IResolveDex {
 
     override fun onEnable() {
         // Use the caller's existing native legacy branch, preserving its requestCode and returned extras.
-        momentsNewAlbum.hookBefore { result = false }
+        if (!momentsNewAlbum.isPlaceholder) momentsNewAlbum.hookBefore { result = false }
         listOf(normalRead, multiRead).forEach { read ->
             read.hookBefore {
                 if (args[0] == "clicfg_local_media_picker_chatting_opt") result = "0"
