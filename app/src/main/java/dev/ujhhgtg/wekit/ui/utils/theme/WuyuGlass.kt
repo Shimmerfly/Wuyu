@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import dev.ujhhgtg.wekit.activity.settings.wuyu.WuyuVisualPreferences
 import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
 import dev.ujhhgtg.wekit.ui.content.rememberMaterial3BlurBackdrop
 import dev.ujhhgtg.wekit.ui.content.liquid.lens
@@ -54,22 +55,37 @@ fun Modifier.wuyuGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
     val backdrop = LocalWuyuGlass.current
     val palette = MaterialTheme.colorScheme
     val dark = palette.background.luminance() < 0.5f
-    val tint = palette.surface.copy(alpha = if (dark) 0.62f else 0.55f)
+    val material = WuyuVisualPreferences.glassMaterial
+    val tint = palette.surface.copy(alpha = material.tintAlpha + if (dark) 0.04f else -0.04f)
     val edge = Brush.linearGradient(listOf(
-        Color.White.copy(alpha = if (dark) 0.24f else 0.85f),
-        palette.outlineVariant.copy(alpha = 0.18f),
-        Color.White.copy(alpha = if (dark) 0.08f else 0.5f),
+        Color.White.copy(alpha = if (dark) 0.32f else 0.9f),
+        palette.outlineVariant.copy(alpha = 0.12f),
+        Color.White.copy(alpha = if (dark) 0.1f else 0.58f),
     ))
-    val base = shadow(3.dp, shape, ambientColor = palette.primary.copy(alpha = 0.1f))
-    val glass = if (backdrop == null) base.background(palette.surfaceContainerHigh, shape)
+    val base = shadow(5.dp, shape, ambientColor = palette.primary.copy(alpha = 0.12f))
+    val glass = if (backdrop == null) base.background(tint, shape)
     else base.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            blur(18.dp.toPx(), 18.dp.toPx())
-            lens(refractionHeight = 10.dp.toPx(), refractionAmount = 6.dp.toPx())
+            blur(material.blurRadius.dp.toPx(), material.blurRadius.dp.toPx())
+            lens(
+                refractionHeight = material.refraction.dp.toPx(),
+                refractionAmount = material.refraction.dp.toPx() * 0.75f,
+            )
         },
-        onDrawSurface = { drawRect(tint) },
+        onDrawSurface = {
+            drawRect(tint)
+            drawRect(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (dark) 0.13f else 0.38f),
+                        Color.Transparent,
+                    ),
+                    endY = size.height * 0.72f,
+                ),
+            )
+        },
     )
     return glass.border(1.dp, edge, shape).clip(shape)
 }

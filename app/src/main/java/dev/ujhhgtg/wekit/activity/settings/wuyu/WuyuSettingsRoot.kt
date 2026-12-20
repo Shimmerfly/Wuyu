@@ -3,11 +3,23 @@ package dev.ujhhgtg.wekit.activity.settings.wuyu
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -29,11 +41,22 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Close
+import com.composables.icons.materialsymbols.outlined.Account_circle
+import com.composables.icons.materialsymbols.outlined.Camera
+import com.composables.icons.materialsymbols.outlined.Check_circle
+import com.composables.icons.materialsymbols.outlined.Home
+import com.composables.icons.materialsymbols.outlined.Imagesearch_roller
 import com.composables.icons.materialsymbols.outlined.Search
+import com.composables.icons.materialsymbols.outlined.Tune
 import dev.ujhhgtg.wekit.data.KvStore
 import dev.ujhhgtg.wekit.extensions.ExtensionPacks
 import dev.ujhhgtg.wekit.features.core.ApiFeature
@@ -47,6 +70,7 @@ import dev.ujhhgtg.wekit.activity.settings.LicenseScreen
 import dev.ujhhgtg.wekit.dexkit.DexUpdateCoordinator
 import dev.ujhhgtg.wekit.features.items.chat.VoicePanel
 import dev.ujhhgtg.wekit.utils.WeLogger
+import dev.ujhhgtg.wekit.ui.utils.theme.wuyuGlass
 
 private sealed interface WuyuRoute {
     data object Root : WuyuRoute
@@ -126,6 +150,7 @@ fun WuyuSettingsRoot(
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     val pageStates = rememberSaveableStateHolder()
+    var rootTab by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     var showAnnouncement by remember { mutableStateOf(!packsOnly && initialPackId == null && !KvStore.getBoolOrFalse(WuyuAnnouncement.SEEN_KEY)) }
     val route = stack.last()
 
@@ -162,6 +187,8 @@ fun WuyuSettingsRoot(
             onStatus = { push(WuyuRoute.Status) },
             onAnnouncement = { push(WuyuRoute.Announcement) },
             onDexUpdate = { DexUpdateCoordinator.requestManual(activity) },
+            rootTab = rootTab,
+            onRootTabChange = { rootTab = it },
         )
         is WuyuRoute.Category -> WuyuCategoryScreen(
             category = WuyuMenu.categories.firstOrNull { it.id == route.id }
@@ -236,6 +263,8 @@ private fun WuyuHomeScreen(
     onStatus: () -> Unit,
     onAnnouncement: () -> Unit,
     onDexUpdate: () -> Unit,
+    rootTab: Int,
+    onRootTabChange: (Int) -> Unit,
 ) {
     val colors = wuyuColors()
     var expandedCategories by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -270,7 +299,11 @@ private fun WuyuHomeScreen(
             }
         },
     ) {
-        LazyColumn {
+        Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 104.dp),
+        ) {
             if (searchOpen) {
                 item {
                     OutlinedTextField(
@@ -299,44 +332,150 @@ private fun WuyuHomeScreen(
                 if (searchResults.isEmpty() && packResults.isEmpty()) {
                     item { WuyuEmpty("没有找到相关内容") }
                 }
-            } else {
-                item { WuyuSectionHeader("遥遥领先 ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}") }
-                item { WuyuRow("遥遥领先公告", WuyuAnnouncement.CONTENT, onClick = onAnnouncement) }
-                item { WuyuRow("Wuyu自研解析", "本机检查与更新，显示进度及失败详情", onClick = onDexUpdate) }
-                item { WuyuRow("主题与外观", "配色、深浅模式与微信颜色", onClick = onAppearance) }
-                item { WuyuRow("微信主题包", "导入、预览和切换主题", onClick = onThemes) }
-                item { WuyuRow("已启用功能", onClick = { onCategory("enabled") }) }
-                item { WuyuRow("1.3 功能中心", "隐藏引用提醒、全体提醒、关键词、改名与进退群、主题和脚本", onClick = { onCategory("new") }) }
-                item { WuyuSectionHeader("本次重点功能") }
-                item { WuyuRow("隐藏 @ · 引用提醒 · 全体提醒", "成员选择、隐藏名字与指定群自动提醒", onClick = { onFeature("@所有人") }) }
-                item { WuyuRow("关键词 @全体", "打开自动回复规则，配置关键词、群范围和全体提醒", onClick = { onFeature("自动回复") }) }
-                item { WuyuRow("改名 · 进群 · 退群提示", "各项独立开关，也可开启好友改名提醒", onClick = { onFeature("群成员行为监控") }) }
-                item { WuyuSectionHeader("设置功能", "${settings.size} 项") }
-                WuyuMenu.categories.forEach { category ->
-                    item(key = "category:${category.id}") {
-                        if (!dashboard) WuyuCategoryRow(category, counts[category.id] ?: 0, onCategory)
-                        else WuyuRow(category.title,
-                            "${counts[category.id] ?: 0} 项功能 · ${if (category.id in expandedCategories) "点击收起" else "点击展开"}",
-                            onClick = { expandedCategories = if (category.id in expandedCategories) expandedCategories - category.id else expandedCategories + category.id })
+            } else when (rootTab) {
+                0 -> {
+                    val enabledCount = featureById.values.filterIsInstance<SwitchFeature>().count { it.isEnabled }
+                    item { WuyuSectionHeader("WUYU · ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}") }
+                    item {
+                        WuyuDescription(
+                            "让微信更顺手",
+                            "$enabledCount 项功能已开启 · 偏好配置保存在本机",
+                        )
                     }
-                    if (dashboard && category.id in expandedCategories) {
-                        items(wuyuCategoryEntries(category.id), key = { "dashboard:${category.id}:${it.technicalId}" }) { entry ->
-                            WuyuFeatureListRow(entry, featureById[entry.technicalId], activity) { onFeature(entry.technicalId) }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            WuyuQuickAction("已启用", MaterialSymbols.Outlined.Check_circle, Modifier.weight(1f)) {
+                                onCategory("enabled")
+                            }
+                            WuyuQuickAction("朋友圈", MaterialSymbols.Outlined.Camera, Modifier.weight(1f)) {
+                                onCategory("moments")
+                            }
+                            WuyuQuickAction("外观", MaterialSymbols.Outlined.Tune, Modifier.weight(1f), onAppearance)
+                        }
+                    }
+                    item { WuyuSectionHeader("常用入口") }
+                    item { WuyuRow("全部功能", "${settings.size} 项可配置功能", onClick = { onRootTabChange(1) }) }
+                    item { WuyuRow("遥遥领先公告", WuyuAnnouncement.CONTENT, onClick = onAnnouncement) }
+                    item { WuyuRow("Wuyu 自研解析", "本机检查与更新，显示进度及失败详情", onClick = onDexUpdate) }
+                    item { WuyuSectionHeader("重点功能") }
+                    item { WuyuRow("隐藏 @ · 引用提醒 · 全体提醒", "成员选择、隐藏名字与指定群自动提醒", onClick = { onFeature("@所有人") }) }
+                    item { WuyuRow("关键词 @全体", "配置关键词、群范围和全体提醒", onClick = { onFeature("自动回复") }) }
+                    item { WuyuRow("成员与改名提醒", "好友昵称变化、进群和退群提示", onClick = { onFeature("群成员行为监控") }) }
+                }
+                1 -> {
+                    item { WuyuSectionHeader("功能分类", "${settings.size} 项") }
+                    item { WuyuRow("已启用功能", "查看并管理当前开启的功能", onClick = { onCategory("enabled") }) }
+                    item { WuyuRow("新功能", "查看近期加入的功能", onClick = { onCategory("new") }) }
+                    WuyuMenu.categories.forEach { category ->
+                        item(key = "category:${category.id}") {
+                            if (!dashboard) WuyuCategoryRow(category, counts[category.id] ?: 0, onCategory)
+                            else WuyuRow(category.title,
+                                "${counts[category.id] ?: 0} 项功能 · ${if (category.id in expandedCategories) "点击收起" else "点击展开"}",
+                                onClick = { expandedCategories = if (category.id in expandedCategories) expandedCategories - category.id else expandedCategories + category.id })
+                        }
+                        if (dashboard && category.id in expandedCategories) {
+                            items(wuyuCategoryEntries(category.id), key = { "dashboard:${category.id}:${it.technicalId}" }) { entry ->
+                                WuyuFeatureListRow(entry, featureById[entry.technicalId], activity) { onFeature(entry.technicalId) }
+                            }
                         }
                     }
                 }
-                item { WuyuSectionHeader("运行与扩展") }
-                item { WuyuRow("配置与管理", "备份、恢复、语言与解析设置", onClick = onManagement) }
-                item { WuyuRow("运行日志", "运行与崩溃日志、分享和保存", onClick = onLogs) }
-                item { WuyuRow("状态与关于", "版本、加载环境和更新", onClick = onStatus) }
-                item {
-                    WuyuRow("内部服务", "${services.size} 项运行服务", onClick = onServices)
+                2 -> {
+                    item { WuyuSectionHeader("个性化") }
+                    item { WuyuRow("外观与配色", "主题色、深浅模式、液态玻璃", onClick = onAppearance) }
+                    item { WuyuRow("微信主题包", "导入、预览和切换主题", onClick = onThemes) }
+                    item { WuyuRow("首页显示方式", WuyuVisualPreferences.homeLayout.title, onClick = onAppearance) }
+                    item { WuyuSectionHeader("玻璃效果") }
+                    item {
+                        WuyuRow("液态玻璃强度", WuyuVisualPreferences.glassMaterial.title,
+                            onClick = onAppearance)
+                    }
                 }
-                item {
-                    WuyuRow("扩展包", "${WuyuMenu.packs.size} 个可管理扩展包", onClick = onPacks)
+                else -> {
+                    item { WuyuSectionHeader("遥遥领先", dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME) }
+                    item { WuyuRow("配置与管理", "备份、恢复、语言与解析设置", onClick = onManagement) }
+                    item { WuyuRow("运行日志", "运行与崩溃日志、分享和保存", onClick = onLogs) }
+                    item { WuyuRow("状态与关于", "版本、加载环境和更新", onClick = onStatus) }
+                    item { WuyuRow("内部服务", "${services.size} 项运行服务", onClick = onServices) }
+                    item { WuyuRow("扩展包", "${WuyuMenu.packs.size} 个可管理扩展包", onClick = onPacks) }
                 }
             }
             item { Spacer(Modifier.height(18.dp)) }
+        }
+        if (query.isBlank()) WuyuRootBottomBar(
+            selectedIndex = rootTab,
+            onSelected = onRootTabChange,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
+        )
+        }
+    }
+}
+
+@Composable
+private fun WuyuQuickAction(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = wuyuColors()
+    Column(
+        modifier = modifier.wuyuGlass(RoundedCornerShape(22.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
+        Text(title, color = colors.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun WuyuRootBottomBar(
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = wuyuColors()
+    val items = listOf(
+        "首页" to MaterialSymbols.Outlined.Home,
+        "功能" to MaterialSymbols.Outlined.Tune,
+        "外观" to MaterialSymbols.Outlined.Imagesearch_roller,
+        "我的" to MaterialSymbols.Outlined.Account_circle,
+    )
+    Row(
+        modifier = modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(30.dp)).padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        items.forEachIndexed { index, (label, icon) ->
+            val selected = selectedIndex == index
+            val selectedProgress by animateFloatAsState(
+                targetValue = if (selected) 1f else 0f,
+                animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
+                label = "wuyuTabIndicator",
+            )
+            val iconScale by animateFloatAsState(
+                targetValue = if (selected) 1.08f else 1f,
+                animationSpec = spring(stiffness = 420f, dampingRatio = 0.68f),
+                label = "wuyuTabIcon",
+            )
+            Column(
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
+                    .background(colors.accent.copy(alpha = selectedProgress * 0.14f))
+                    .clickable { onSelected(index) }.padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Icon(icon, contentDescription = label, tint = if (selected) colors.accent else colors.secondary,
+                    modifier = Modifier.size(20.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale })
+                Text(label, color = if (selected) colors.accent else colors.secondary,
+                    fontSize = 10.sp, fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold
+                    else androidx.compose.ui.text.font.FontWeight.Normal)
+            }
         }
     }
 }

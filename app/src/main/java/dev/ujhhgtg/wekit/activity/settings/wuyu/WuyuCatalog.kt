@@ -24,7 +24,7 @@ object WuyuCatalog {
         WuyuCatalogEntry("分类清理会话", "分类清理会话", "类别、免打扰及无未读筛选，预览选择后清理", "batch", true),
         WuyuCatalogEntry("记录数据库凭据", "记录数据库凭据", "调试项：将数据库路径、密钥和加密参数写入本机模块日志", "experimental", true),
         WuyuCatalogEntry("入群欢迎语", "入群欢迎语", "群白名单、模板变量和延迟发送", "groups", true),
-        WuyuCatalogEntry("禁用朋友圈折叠", "禁用朋友圈折叠", "让已缓存完整的同组动态在时间线逐条显示；缺少内容时保留微信原折叠组", "moments", true),
+        WuyuCatalogEntry("禁用朋友圈折叠", "强制使用旧版朋友圈", "打开朋友圈时改用微信旧版时间线", "moments", true),
         WuyuCatalogEntry("强制使用旧版微信选图", "强制使用旧版微信选图", "朋友圈与聊天从相册选择时优先走微信原来的选图页", "moments", true),
         WuyuCatalogEntry("微信原生实验预设", "微信原生实验预设", "分类配置 20 项微信原生入口与样式；默认跟随微信", "experimental", true),
         WuyuCatalogEntry("隐藏公众号未读红点", "隐藏公众号未读红点", "隐藏公众号入口红点，保留未读记录", "official", true),

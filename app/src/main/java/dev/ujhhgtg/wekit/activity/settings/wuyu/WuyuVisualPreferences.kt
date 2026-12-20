@@ -13,6 +13,12 @@ enum class WuyuHomeLayout(val title: String) {
     DIRECTORY("分类目录"), DASHBOARD("单页控制台")
 }
 
+enum class WuyuGlassMaterial(val title: String, val blurRadius: Float, val refraction: Float, val tintAlpha: Float) {
+    SOFT("轻柔", 15f, 3.5f, 0.70f),
+    BALANCED("平衡", 21f, 5.5f, 0.58f),
+    CRYSTAL("通透", 27f, 7.5f, 0.46f),
+}
+
 object WuyuVisualPreferences {
     var cardStyle by mutableStateOf(WuyuCardStyle.entries.firstOrNull {
         it.name == KvStore.getString("wuyu_card_style")
@@ -23,6 +29,10 @@ object WuyuVisualPreferences {
     var homeLayout by mutableStateOf(WuyuHomeLayout.entries.firstOrNull {
         it.name == KvStore.getString("wuyu_home_layout")
     } ?: WuyuHomeLayout.DIRECTORY)
+        private set
+    var glassMaterial by mutableStateOf(WuyuGlassMaterial.entries.firstOrNull {
+        it.name == KvStore.getString("wuyu_glass_material")
+    } ?: WuyuGlassMaterial.BALANCED)
         private set
 
     fun updateCardStyle(value: WuyuCardStyle) {
@@ -38,5 +48,10 @@ object WuyuVisualPreferences {
     fun updateHomeLayout(value: WuyuHomeLayout) {
         homeLayout = value
         KvStore.putString("wuyu_home_layout", value.name)
+    }
+
+    fun updateGlassMaterial(value: WuyuGlassMaterial) {
+        glassMaterial = value
+        KvStore.putString("wuyu_glass_material", value.name)
     }
 }

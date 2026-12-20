@@ -38,7 +38,7 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
     var showSeedPicker by remember { mutableStateOf(false) }
     WuyuPage(title = "外观与配色", onBack = onBack) {
         LazyColumn {
-            item { WuyuDescription("液态磨砂玻璃", "透光卡片、柔和背景、高光边缘与按压反馈；Android 12 起支持背景模糊，Android 13 起支持折射。") }
+            item { WuyuDescription("液态玻璃", "分层透光、动态背景模糊、柔和边缘高光与自然折射。玻璃强度可即时调整。") }
             item { WuyuSectionHeader("界面") }
             item {
                 WuyuAppearanceChoice("首页布局", WuyuVisualPreferences.homeLayout, WuyuHomeLayout.entries,
@@ -48,6 +48,11 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
             item {
                 WuyuAppearanceChoice("卡片样式", WuyuVisualPreferences.cardStyle, WuyuCardStyle.entries,
                     { it.title }, WuyuVisualPreferences::updateCardStyle)
+            }
+            item {
+                WuyuAppearanceChoice("液态玻璃强度", WuyuVisualPreferences.glassMaterial,
+                    WuyuGlassMaterial.entries, { it.title }, WuyuVisualPreferences::updateGlassMaterial,
+                    description = "控制模糊、折射和玻璃通透度")
             }
             item {
                 WuyuRow("紧凑排版", "减少行间留白；大字体仍可正常换行", onClick = {

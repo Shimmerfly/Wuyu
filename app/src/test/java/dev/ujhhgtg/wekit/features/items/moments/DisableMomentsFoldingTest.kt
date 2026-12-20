@@ -8,34 +8,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DisableMomentsFoldingTest {
-    private enum class HostKey {
-        clicfg_sns_ws_un_fold_total_switch,
-        unrelated,
-    }
-
-    private enum class OtherKey {
-        clicfg_sns_ws_un_fold_total_switch,
-    }
-
     @Test
-    fun onlyTheHostUnfoldEnumKeyMatches() {
-        val keyType = HostKey::class.java
-        val unfold = HostKey.clicfg_sns_ws_un_fold_total_switch
-        assertTrue(isMomentsUnfoldKey(unfold, keyType))
-        assertFalse(isMomentsUnfoldKey(unfold.name, keyType))
-        assertFalse(isMomentsUnfoldKey(HostKey.unrelated, keyType))
-        assertFalse(isMomentsUnfoldKey(OtherKey.clicfg_sns_ws_un_fold_total_switch, keyType))
-        assertFalse(isMomentsUnfoldKey(null, keyType))
-    }
-
-    @Test
-    fun restoredSettingUsesTheOriginalPreferenceKeyAndMomentsCategory() {
+    fun legacyTimelineSettingKeepsItsPreferenceKeyAndMomentsCategory() {
         val id = "禁用朋友圈折叠"
         assertEquals(id, DisableMomentsFolding.technicalId)
         assertEquals(listOf(FeatureCategoryIds.MOMENTS), DisableMomentsFolding.categoryIds)
         assertFalse(DisableMomentsFolding.defaultEnabled)
         val entry = WuyuCatalog.byTechnicalId.getValue(id)
-        assertEquals(id, entry.title)
+        assertEquals("强制使用旧版朋友圈", entry.title)
         assertEquals(FeatureCategoryIds.MOMENTS, entry.categoryId)
         assertTrue(entry.isSetting)
     }

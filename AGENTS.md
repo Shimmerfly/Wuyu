@@ -27,6 +27,15 @@
   to `.zip` and install through a root manager. Module files enter the APK before AGP signs it;
   never modify or repack the signed output. There is no separate `zygisk build` command.
 - JDK 21
+- Android SDK discovery for `./x` follows `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then
+  `sdk.dir` in the repo's `local.properties`. On this machine the installed SDK is
+  `C:\Users\1\AppData\Local\Android\Sdk`; in PowerShell, use
+  `$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"` for the current build process when
+  the SDK variables are unset. Keep machine-local SDK paths out of committed Gradle files.
+- Install the Android SDK Platform version pinned by `compileSdk` in
+  `gradle/libs.versions.toml` (`37`) before building.
+- Install the NDK version pinned in `gradle/libs.versions.toml` (`30.0.14904198`) and the
+  Rust Android target `aarch64-linux-android` before building the default `arm64-v8a` APK.
 - **Gradle does NOT build the Rust native lib.** `./gradlew assemble*` only packages whatever
   prebuilt `libwekit_native.so` already sits in `app/src/main/jniLibs/<abi>/`. Compiling
   `app/src/main/rust/wekit-native` and refreshing those `.so` files is xtask's job
@@ -35,6 +44,8 @@
   `./x configure` regenerates `wekit-native/.cargo/config.toml` from the local NDK and is invoked
   automatically by the build tasks.
 - `./x build --native-only` prepares both the application and Zygisk native libs in `jniLibs/`
+- `./x build` builds the standard and legacy debug APKs; `./x build --release` builds both
+  release APKs. Outputs live under `app/build/outputs/apk/{standard,legacy}/{debug,release}/`.
 - AGP 9, Gradle version catalog in `gradle/libs.versions.toml`
 
 ## Project Structure
