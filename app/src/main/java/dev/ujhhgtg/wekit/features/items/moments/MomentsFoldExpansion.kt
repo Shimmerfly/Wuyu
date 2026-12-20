@@ -4,7 +4,7 @@ package dev.ujhhgtg.wekit.features.items.moments
  * Expands complete groups against a local page, without replacing a group if any listed
  * member is unavailable. A member already present in the original page isn't inserted twice.
  */
-internal fun <T : Any> expandCachedMomentsGroups(
+fun <T : Any> expandCachedMomentsGroups(
     page: List<T>,
     idOf: (T) -> Long,
     isGroup: (T) -> Boolean,

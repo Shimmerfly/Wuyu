@@ -5,6 +5,11 @@ import android.content.ComponentName
 import android.content.Intent
 import dev.ujhhgtg.reflekt.utils.toClassOrNull
 import dev.ujhhgtg.wekit.R
+import dev.ujhhgtg.wekit.dexkit.abc.IResolveDex
+import dev.ujhhgtg.wekit.dexkit.dsl.dexField
+import dev.ujhhgtg.wekit.dexkit.dsl.dexMethod
+import dev.ujhhgtg.wekit.wuyudex.WuyuDexBridge
+import java.lang.reflect.Modifier
 import dev.ujhhgtg.wekit.features.api.ui.WeStartActivityApi
 import dev.ujhhgtg.wekit.features.core.FeatureCategoryIds
 import dev.ujhhgtg.wekit.features.core.SwitchFeature
@@ -13,7 +18,7 @@ import dev.ujhhgtg.wekit.utils.HookParam
 import dev.ujhhgtg.wekit.utils.HostInfo
 import dev.ujhhgtg.wekit.utils.android.showToast
 
-object DisableMomentsFolding : SwitchFeature(), WeStartActivityApi.IStartActivityListener {
+object DisableMomentsFolding : SwitchFeature(), IResolveDex, WeStartActivityApi.IStartActivityListener {
     override val technicalId = "禁用朋友圈折叠"
     override val nameRes = R.string.wuyu138_moments_unfold_name
     override val descriptionRes = R.string.wuyu138_moments_unfold_description
@@ -36,6 +41,88 @@ object DisableMomentsFolding : SwitchFeature(), WeStartActivityApi.IStartActivit
         return target
     }
 
+    private val pageList by dexMethod()
+    private val cachedFeedById by dexMethod()
+    private val isFoldGroup by dexMethod()
+    private val groupStructure by dexMethod()
+    private val groupMembers by dexField()
+    private val getSnsId by dexMethod()
+    private val getSnsIdForSort by dexMethod()
+
+    private val getCreateTime by dexMethod()
+    private val isAdRow by dexMethod()
+
+    override fun resolveDex(dexKit: WuyuDexBridge) {
+        // Native Improve timeline emits raw model rows here, before the adapter maps them
+        // to cards. Use exactly the same local lookup and group proto as the fold details.
+        val repository = "com.tencent.mm.plugin.sns.ui.improve.repository.SnsImproveStorage"
+        val fetchPage = dexKit.findMethod {
+            matcher { returnType = "java.util.List"; paramCount = 1; usingEqStrings(repository, "getPageList") }
+        }.single()
+        val lookup = fetchPage.declaredClass.methods.single {
+            it.paramTypeNames == listOf("long") && it.usingStrings.containsAll(listOf(repository, "getBaseImproveSnsInfo", "snsId"))
+        }
+        val model = lookup.returnType
+        val folded = model.methods.single { it.name == "isWsFold" && it.paramCount == 0 && it.returnTypeName == "boolean" }
+        val group = model.methods.single { it.paramCount == 0 && "getWsGroupStruct" in it.usingStrings }
+        val memberList = group.returnType.fields.single {
+            it.typeName in setOf("java.util.List", "java.util.LinkedList") && !Modifier.isStatic(it.modifiers)
+        }
+        val validity = model.methods.single { it.name == "isInValid" && it.paramCount == 0 }
+        val idGetter = validity.invokes.single { it.paramCount == 0 && it.returnTypeName == "long" }
+        val sortId = model.methods.single {
+            it.paramCount == 0 && it.returnTypeName == "java.lang.String" && "getSnsIDString" in it.usingStrings
+        }
+        val time = generateSequence(model) { it.superClass }.flatMap { it.methods }
+            .first { it.name == "getCreateTime" && it.paramCount == 0 && it.returnTypeName == "int" }
+        val ad = model.methods.single {
+            it.name == "isAd" && it.paramCount == 0 && it.returnTypeName == "boolean"
+        }
+        getCreateTime.setDescriptor(time)
+        isAdRow.setDescriptor(ad)
+        pageList.setDescriptor(fetchPage)
+        cachedFeedById.setDescriptor(lookup)
+        isFoldGroup.setDescriptor(folded)
+        groupStructure.setDescriptor(group)
+        groupMembers.setDescriptor(memberList)
+        getSnsId.setDescriptor(idGetter)
+        getSnsIdForSort.setDescriptor(sortId)
+    }
+
+    private fun expandTimeline() {
+        val readId = getSnsId.method
+        val isGroup = isFoldGroup.method
+        val structure = groupStructure.method
+        val members = groupMembers.field
+        val loadFeed = cachedFeedById.method
+        val sortId = getSnsIdForSort.method
+        val model = isGroup.declaringClass
+        val createTime = getCreateTime.method
+        val isAd = isAdRow.method
+        pageList.hookAfter {
+            val page = result as? List<*> ?: return@hookAfter
+            if (page.isEmpty() || page.any { !model.isInstance(it) }) return@hookAfter
+            if (page.none { isGroup.invoke(it) == true }) return@hookAfter
+            val originals = page.filterNotNull()
+            val expanded = expandCachedMomentsGroups(
+                page = originals,
+                idOf = { readId.invoke(it) as Long },
+                isGroup = { isGroup.invoke(it) == true },
+                isAd = { isAd.invoke(it) == true },
+                memberIds = { row ->
+                    val proto = structure.invoke(row)
+                    val raw = proto?.let { members.get(it) } as? List<*>
+                    raw?.takeIf { it.all { id -> id is Long } }?.filterIsInstance<Long>()
+                },
+                loadCached = { id -> loadFeed.invoke(thisObject, id)?.takeIf(model::isInstance) },
+                comparator = compareByDescending<Any> { createTime.invoke(it) as Int }
+                    .thenByDescending { sortId.invoke(it) as String },
+            )
+            // Preserve the original result object if we cannot reconstruct the complete group.
+            if (expanded !== originals) result = expanded
+        }
+    }
+
     @Volatile
     var requestUnfoldedFeed = false
         private set
@@ -43,6 +130,7 @@ object DisableMomentsFolding : SwitchFeature(), WeStartActivityApi.IStartActivit
     override fun onEnable() {
         requestUnfoldedFeed = legacyTarget() == null
         notified = false
+        expandTimeline()
         WeStartActivityApi.addListener(this)
     }
 
