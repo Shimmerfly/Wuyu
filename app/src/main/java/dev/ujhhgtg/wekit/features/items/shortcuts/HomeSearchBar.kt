@@ -4,6 +4,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.TextView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,12 +31,12 @@ import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Add_circle
 import com.composables.icons.materialsymbols.outlined.Search
 import com.tencent.mm.ui.LauncherUI
-import dev.ujhhgtg.wekit.activity.settings.wuyu.WuyuVisualPreferences
 import dev.ujhhgtg.wekit.features.api.core.WeApi
 import dev.ujhhgtg.wekit.features.api.core.WeDatabaseApi
 import dev.ujhhgtg.wekit.features.api.core.models.SelfProfileField
 import dev.ujhhgtg.wekit.ui.content.GlobalImageLoader
-import dev.ujhhgtg.wekit.ui.content.rememberViewBackdrop
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalWuyuGlass
+import dev.ujhhgtg.wekit.ui.utils.theme.WuyuGlassScene
 import dev.ujhhgtg.wekit.ui.utils.LifecycleOwnerProvider
 import dev.ujhhgtg.wekit.ui.utils.allViews
 import dev.ujhhgtg.wekit.ui.utils.setLifecycleOwner
@@ -44,10 +46,9 @@ import dev.ujhhgtg.wekit.utils.WeLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
 import kotlin.math.roundToInt
 
-private data class Profile(val name: String, val photo: String, val signedIn: Boolean)
+private data class Profile(val name: String, val photo: String)
 
 @Composable
 private fun ProfilePill(backdrop: Backdrop?, modifier: Modifier) {
@@ -58,7 +59,6 @@ private fun ProfilePill(backdrop: Backdrop?, modifier: Modifier) {
                 Profile(
                     WeDatabaseApi.getSelfProfileField(SelfProfileField.NAME, "")?.toString().orEmpty(),
                     if (id.isBlank()) "" else WeDatabaseApi.getAvatarUrl(id),
-                    id.isNotBlank(),
                 )
             } catch (error: Exception) {
                 WeLogger.w("HomeSearch", "Profile unavailable", error)
@@ -80,15 +80,22 @@ private fun ProfilePill(backdrop: Backdrop?, modifier: Modifier) {
                 imageLoader = GlobalImageLoader, modifier = Modifier.fillMaxSize(),
             )
         }
-        Column(verticalArrangement = Arrangement.Center) {
-            Text(label, color = colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
-            if (profile?.signedIn == true) Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).background(androidx.compose.ui.graphics.Color(0xff24b57b), CircleShape))
-                Text("已登录", Modifier.padding(start = 4.dp), color = colors.onSurfaceVariant,
-                    fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1)
-            }
-        }
+        Text(label, color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
+    }
+}
+
+@Composable
+private fun SearchPill(activity: LauncherUI, backdrop: Backdrop?, modifier: Modifier) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier.wuyuGlass(CircleShape, backdrop, true)
+            .clickable { HomeShortcutLauncher.open(activity, HomeShortcutContract.SEARCH) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(MaterialSymbols.Outlined.Search, null, Modifier.size(20.dp), tint = ink)
+        Text("搜索", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -119,45 +126,51 @@ fun bindHomeSearch(activity: LauncherUI, root: ViewGroup, list: View): SearchBar
     if (y < 0 || y > root.height / 3 || toolbar.height < dp(36)) return null
     val barHeight = toolbar.height
     val height = barHeight + dp(58)
-    val oldPadding = list.paddingTop
-    val oldClip = list.clipToPadding
-    val inset = (y + height - (top(list) - top(root))).coerceIn(0, height)
+    // Reserve space outside the scrollable viewport. The host can reset padding on
+    // every refresh, and clipToPadding=false lets the first row draw under an overlay.
+    val layout = list.layoutParams as? MarginLayoutParams
+    val originalTop = layout?.topMargin ?: 0
+    val originalHeight = layout?.height ?: 0
+    val needed = (y + height - (top(list) - top(root))).coerceIn(0, height)
+    val inset = if (layout == null || list.height <= needed || originalHeight in 1..needed) 0 else needed
+    val reservedTop = originalTop + inset
+    val reservedHeight = if (originalHeight > 0) originalHeight - inset else originalHeight
+    val expanded = mutableStateOf(false)
     val owner = LifecycleOwnerProvider.getOrCreate(activity)
     val glass = ComposeView(activity).apply {
         setLifecycleOwner(owner)
         setContent {
             InjectedUiTheme {
-                val backdrop = if (isRenderEffectSupported() && !WuyuVisualPreferences.economy)
-                    rememberViewBackdrop(list, owner) else null
-                val ink = MaterialTheme.colorScheme.onSurface
-                Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().height((barHeight / density).dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Box(Modifier.weight(1f).padding(end = 8.dp)) {
-                            ProfilePill(backdrop, Modifier.heightIn(max = 46.dp).fillMaxHeight().widthIn(max = 208.dp))
-                        }
-                        if (plus != null) {
-                            Box(
-                                Modifier.size(44.dp).wuyuGlass(CircleShape, backdrop, true)
-                                    .clickable { plus.performClick() }, Alignment.Center,
-                            ) {
-                                Icon(MaterialSymbols.Outlined.Add_circle, "更多功能", Modifier.size(25.dp), tint = ink)
+                // A separate source keeps conversation text out of both the glass and the
+                // render pass. Native list items never need to be redrawn into a software canvas.
+                WuyuGlassScene {
+                    val backdrop = LocalWuyuGlass.current
+                    val ink = MaterialTheme.colorScheme.onSurface
+                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().height((barHeight / density).dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                ProfilePill(backdrop, Modifier.heightIn(max = 44.dp).fillMaxHeight().widthIn(max = 208.dp))
                             }
-                        } else Spacer(Modifier.width(124.dp))
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    Row(
-                        Modifier.fillMaxWidth().height(46.dp)
-                            .wuyuGlass(RoundedCornerShape(18.dp), backdrop, true)
-                            .clickable { HomeShortcutLauncher.open(activity, HomeShortcutContract.SEARCH) },
-                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(MaterialSymbols.Outlined.Search, null, Modifier.size(20.dp), tint = ink)
-                        Text("搜索", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            if (!expanded.value) {
+                                SearchPill(activity, backdrop, Modifier.weight(1.2f).height(40.dp))
+                            }
+                            if (plus != null) {
+                                Box(
+                                    Modifier.size(44.dp).wuyuGlass(CircleShape, backdrop, true)
+                                        .clickable { plus.performClick() }, Alignment.Center,
+                                ) {
+                                    Icon(MaterialSymbols.Outlined.Add_circle, "更多功能", Modifier.size(25.dp), tint = ink)
+                                }
+                            }
+                        }
+                        if (expanded.value) {
+                            Spacer(Modifier.height(5.dp))
+                            SearchPill(activity, backdrop, Modifier.fillMaxWidth().height(46.dp))
+                        }
                     }
                 }
             }
@@ -166,29 +179,57 @@ fun bindHomeSearch(activity: LauncherUI, root: ViewGroup, list: View): SearchBar
     val hidden = listOfNotNull(title, search, plus).distinct().associateWith {
         it.alpha to it.importantForAccessibility
     }
-    root.addView(glass, FrameLayout.LayoutParams(-1, height, Gravity.TOP).apply { topMargin = y })
+    // Never paint over a native menu that could not be located for forwarding.
+    val params = FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP).apply {
+        topMargin = y
+        if (plus == null) marginEnd = dp(100)
+    }
+    root.addView(glass, params)
     hidden.keys.forEach {
         it.alpha = 0f
         it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
-    if (inset > 0) {
-        list.clipToPadding = false
-        list.setPadding(list.paddingLeft, oldPadding + inset, list.paddingRight, list.paddingBottom)
+    if (layout != null && inset > 0) {
+        layout.topMargin = reservedTop
+        layout.height = reservedHeight
+        list.layoutParams = layout
     }
+    // On a custom parent which ignores margins use one toolbar row, not a second
+    // floating row. Recheck after the host has laid out its list, not on every scroll.
+    val reveal = Runnable {
+        if (glass.isAttachedToWindow) {
+            val fits = top(list) >= top(root) + y + height - 1
+            if (expanded.value != fits) {
+                expanded.value = fits
+                params.height = if (fits) height else barHeight
+                glass.layoutParams = params
+            }
+        }
+    }
+    val onLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        glass.removeCallbacks(reveal)
+        glass.post(reveal)
+    }
+    list.addOnLayoutChangeListener(onLayout)
+    glass.post(reveal)
     val originalWidth = root.width
     return object : SearchBarBinding {
         override fun valid() = glass.isAttachedToWindow && title.isShown && toolbar.height == barHeight &&
-            root.width == originalWidth && (plus == null || plus.isAttachedToWindow)
+            root.width == originalWidth && (plus == null || plus.isAttachedToWindow) &&
+            (layout == null || list.layoutParams === layout && layout.topMargin == reservedTop &&
+                layout.height == reservedHeight) && top(toolbar) - top(root) == y
         override fun dispose() {
+            list.removeOnLayoutChangeListener(onLayout)
+            glass.removeCallbacks(reveal)
             root.removeView(glass)
             hidden.forEach { (view, state) ->
                 view.alpha = state.first
                 view.importantForAccessibility = state.second
             }
-            if (inset > 0) {
-                if (list.paddingTop == oldPadding + inset)
-                    list.setPadding(list.paddingLeft, oldPadding, list.paddingRight, list.paddingBottom)
-                list.clipToPadding = oldClip
+            if (layout != null && inset > 0 && list.layoutParams === layout) {
+                if (layout.topMargin == reservedTop) layout.topMargin = originalTop
+                if (layout.height == reservedHeight) layout.height = originalHeight
+                list.layoutParams = layout
             }
         }
     }
