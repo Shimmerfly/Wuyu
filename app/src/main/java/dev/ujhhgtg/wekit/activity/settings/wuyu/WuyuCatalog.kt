@@ -10,7 +10,8 @@ data class WuyuCatalogEntry(
 
 object WuyuCatalog {
     private val allEntries: List<WuyuCatalogEntry> = listOf(
-        WuyuCatalogEntry("主页搜索框", "主页搜索框", "用圆角大搜索框替换首页标题，点击进入微信原生搜索", "custom", true),
+        WuyuCatalogEntry("对话搜索聊天记录", "对话搜索聊天记录", "在单聊和群聊标题栏直接搜索当前会话的聊天记录", "chat", true),
+        WuyuCatalogEntry("主页搜索框", "主页搜索框", "头像和加号下方显示磨砂搜索栏，打开微信全局搜索", "custom", true),
         WuyuCatalogEntry("会话快捷备注与拉群", "会话快捷备注与拉群", "长按好友会话：原生备注编辑、选择目标群并确认邀请", "contacts", true),
         WuyuCatalogEntry("批量管理朋友圈", "朋友圈页面多选管理", "在自己的朋友圈页面多选、批删及查看进度", "moments", true),
         WuyuCatalogEntry("伪造聊天消息", "本机消息编辑", "文字、图片、视频与转账展示替换，按账号管理与恢复", "chat", true),
@@ -24,7 +25,7 @@ object WuyuCatalog {
         WuyuCatalogEntry("分类清理会话", "分类清理会话", "类别、免打扰及无未读筛选，预览选择后清理", "batch", true),
         WuyuCatalogEntry("记录数据库凭据", "记录数据库凭据", "调试项：将数据库路径、密钥和加密参数写入本机模块日志", "experimental", true),
         WuyuCatalogEntry("入群欢迎语", "入群欢迎语", "群白名单、模板变量和延迟发送", "groups", true),
-        WuyuCatalogEntry("禁用朋友圈折叠", "强制使用旧版朋友圈", "打开朋友圈时改用微信旧版时间线", "moments", true),
+        WuyuCatalogEntry("禁用朋友圈折叠", "强制使用旧版朋友圈", "优先使用旧版页面；已移除时在新版请求逐条显示，不强制跳转", "moments", true),
         WuyuCatalogEntry("强制使用旧版微信选图", "强制使用旧版微信选图", "朋友圈与聊天从相册选择时优先走微信原来的选图页", "moments", true),
         WuyuCatalogEntry("微信原生实验预设", "微信原生实验预设", "分类配置 20 项微信原生入口与样式；默认跟随微信", "experimental", true),
         WuyuCatalogEntry("隐藏公众号未读红点", "隐藏公众号未读红点", "隐藏公众号入口红点，保留未读记录", "official", true),
@@ -328,7 +329,7 @@ object WuyuCatalog {
     }
     val byTechnicalId: Map<String, WuyuCatalogEntry> = allEntries.associateBy { it.technicalId }
     val addedIn13 = setOf(
-        "主页搜索框", "会话快捷备注与拉群","@所有人", "自动回复", "群成员行为监控", "主题", "主题2", "自动抢红包", "AI自动回复", "AI长按回复建议", "脚本引擎 (Java)")
+        "主页搜索框", "对话搜索聊天记录", "会话快捷备注与拉群","@所有人", "自动回复", "群成员行为监控", "主题", "主题2", "自动抢红包", "AI自动回复", "AI长按回复建议", "脚本引擎 (Java)")
     val addedIn12: Set<String> = setOf(
         "消息类型过滤",
         "朋友圈关键词过滤",

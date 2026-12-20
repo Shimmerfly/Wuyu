@@ -27,7 +27,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.border
+import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
+import dev.ujhhgtg.wekit.ui.content.m3.SegmentedColumn
+import dev.ujhhgtg.wekit.ui.content.m3.SwitchWidget
+import dev.ujhhgtg.wekit.ui.content.liquid.rememberCombinedBackdrop
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalWuyuGlass
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -299,19 +307,27 @@ private fun WuyuHomeScreen(
             }
         },
     ) {
+        val scene = LocalWuyuGlass.current
+        // Only record the scrollable content, not the bar that samples it.
+        val feed = if (scene != null && query.isBlank()) rememberLayerBackdrop() else null
+        val barBackdrop = if (scene != null && feed != null) rememberCombinedBackdrop(scene, feed) else scene
         Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 104.dp),
+            modifier = Modifier.fillMaxSize().m3BackdropLayer(feed),
+            contentPadding = PaddingValues(bottom = 116.dp),
         ) {
             if (searchOpen) {
                 item {
                     OutlinedTextField(
                         value = query,
                         onValueChange = onQueryChange,
-                        label = { Text("搜索功能") },
+                        placeholder = { Text("搜索功能、服务和扩展包") },
+                        leadingIcon = { Icon(MaterialSymbols.Outlined.Search, null) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp).wuyuGlass(),
                     )
                 }
             }
@@ -335,12 +351,24 @@ private fun WuyuHomeScreen(
             } else when (rootTab) {
                 0 -> {
                     val enabledCount = featureById.values.filterIsInstance<SwitchFeature>().count { it.isEnabled }
-                    item { WuyuSectionHeader("WUYU · ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}") }
                     item {
-                        WuyuDescription(
-                            "让微信更顺手",
-                            "$enabledCount 项功能已开启 · 偏好配置保存在本机",
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                                .wuyuGlass().padding(horizontal = 20.dp, vertical = 22.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Box(Modifier.size(52.dp).background(colors.accent.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
+                                contentAlignment = Alignment.Center) {
+                                Text("W", fontSize = 26.sp, color = colors.accent,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Wuyu  ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}", color = colors.text,
+                                    fontSize = 21.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text("已启用 $enabledCount 项功能", color = colors.secondary, fontSize = 13.sp)
+                            }
+                        }
                     }
                     item {
                         Row(
@@ -354,6 +382,23 @@ private fun WuyuHomeScreen(
                                 onCategory("moments")
                             }
                             WuyuQuickAction("外观", MaterialSymbols.Outlined.Tune, Modifier.weight(1f), onAppearance)
+                        }
+                    }
+                    item {
+                        SegmentedColumn(title = "微信搜索") {
+                            listOf("主页搜索框", "对话搜索聊天记录").forEach { id ->
+                                val feature = featureById[id] as? SwitchFeature ?: return@forEach
+                                val entry = WuyuCatalog.byTechnicalId.getValue(id)
+                                item(key = id) {
+                                    SwitchWidget(
+                                        icon = MaterialSymbols.Outlined.Search,
+                                        title = entry.title, description = entry.description,
+                                        checked = wuyuChecked(feature), trailingDivider = true,
+                                        onClick = { onFeature(id) },
+                                        onCheckedChange = { wuyuToggle(feature, it, activity) },
+                                    )
+                                }
+                            }
                         }
                     }
                     item { WuyuSectionHeader("常用入口") }
@@ -407,6 +452,7 @@ private fun WuyuHomeScreen(
         }
         if (query.isBlank()) WuyuRootBottomBar(
             selectedIndex = rootTab,
+            backdrop = barBackdrop,
             onSelected = onRootTabChange,
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
@@ -424,7 +470,7 @@ private fun WuyuQuickAction(
 ) {
     val colors = wuyuColors()
     Column(
-        modifier = modifier.wuyuGlass(RoundedCornerShape(22.dp)).clickable(onClick = onClick)
+        modifier = modifier.wuyuGlass().clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -436,6 +482,7 @@ private fun WuyuQuickAction(
 
 @Composable
 private fun WuyuRootBottomBar(
+    backdrop: Backdrop?,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -448,7 +495,7 @@ private fun WuyuRootBottomBar(
         "我的" to MaterialSymbols.Outlined.Account_circle,
     )
     Row(
-        modifier = modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(30.dp)).padding(5.dp),
+        modifier = modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(34.dp), backdrop, true).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         items.forEachIndexed { index, (label, icon) ->
@@ -465,7 +512,8 @@ private fun WuyuRootBottomBar(
             )
             Column(
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
-                    .background(colors.accent.copy(alpha = selectedProgress * 0.14f))
+                    .background(colors.accent.copy(alpha = selectedProgress * 0.16f))
+                    .border(0.8.dp, Color.White.copy(alpha = selectedProgress * 0.55f), RoundedCornerShape(24.dp))
                     .clickable { onSelected(index) }.padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -485,9 +533,16 @@ private fun WuyuCategoryRow(category: WuyuCategory, count: Int, onCategory: (Str
     val colors = wuyuColors()
     WuyuRow(
         title = category.title,
-        description = if (count == 0) "暂无新增功能" else "$count 项功能",
         onClick = { onCategory(category.id) },
-        trailing = { Text(count.toString(), color = colors.secondary) },
+        trailing = {
+            Row(
+                Modifier.background(colors.accent.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("$count 项", color = colors.accent, fontSize = 13.sp)
+            }
+        },
     )
 }
 
@@ -532,7 +587,7 @@ private fun WuyuFeatureListRow(
             description = entry.description,
             onClick = onOpen,
             trailing = {
-                Switch(checked = checked, onCheckedChange = { wuyuToggle(switchFeature, it, activity) })
+                GlassSwitch(checked = checked, onCheckedChange = { wuyuToggle(switchFeature, it, activity) })
             },
         )
     } else {
@@ -572,7 +627,7 @@ private fun WuyuFeatureScreen(
                             description = if (!checked) "已关闭" else if (feature.isActive) "当前进程运行中" else "已保存启用配置，当前未运行；请查看解析状态与日志",
                             onClick = { wuyuToggle(switchFeature, !checked, activity) },
                             trailing = {
-                                Switch(
+                                GlassSwitch(
                                     checked = checked,
                                     onCheckedChange = { wuyuToggle(switchFeature, it, activity) },
                                 )

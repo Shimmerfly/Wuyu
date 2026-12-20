@@ -20,14 +20,20 @@ object WeCurrentConversationApi : ApiFeature() {
         get() = chatFooterRef?.get()
 
     private var chatFooterRef: WeakReference<ChatFooter>? = null
+    private val boundUsers = java.util.WeakHashMap<ChatFooter, String>()
+
+    /** Tied to the actual footer, not the mutable global selection used by other features. */
+    fun boundUser(footer: ChatFooter): String? = boundUsers[footer]
 
     override fun onEnable() {
         ChatFooter::class.reflekt()
             .firstMethod {
                 name = "setUserName"
             }.hookAfter {
-                chatFooterRef = WeakReference(thisObject as ChatFooter)
+                val footer = thisObject as ChatFooter
+                chatFooterRef = WeakReference(footer)
                 val conv = args[0] as? String
+                if (conv.isNullOrBlank()) boundUsers.remove(footer) else boundUsers[footer] = conv
                 if (!conv.isNullOrEmpty()) {
                     value = conv
                 }

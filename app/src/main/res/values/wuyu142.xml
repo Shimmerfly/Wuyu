@@ -3,7 +3,9 @@
     <string name="wuyu142_pay_code">付款码</string>
     <string name="wuyu142_personal_code">个人二维码</string>
     <string name="wuyu142_search_name">主页搜索框</string>
-    <string name="wuyu142_search_description">将首页微信标题替换为圆角大搜索入口，点击打开微信原生搜索。</string>
+    <string name="wuyu142_search_description">头像和加号下方显示独立磨砂搜索栏，点击进入微信全局搜索。</string>
     <string name="wuyu142_quick_name">会话快捷备注与拉群</string>
     <string name="wuyu142_quick_description">长按好友会话，快速修改备注或选择群聊邀请好友。</string>
+    <string name="wuyu151_chat_search_name">对话搜索聊天记录</string>
+    <string name="wuyu151_chat_search_desc">在单聊和群聊标题栏直接搜索当前会话的聊天记录。</string>
 </resources>
