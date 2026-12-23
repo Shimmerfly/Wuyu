@@ -68,11 +68,14 @@ object WeMomentsContextMenuApi : ApiFeature(), IResolveDex {
     private val methodOnItemSelected by dexMethod {
         searchPackages("com.tencent.mm.plugin.sns.ui.listener")
         matcher {
-            usingStrings(
-                "delete comment fail!!! snsInfo is null",
-                "send photo fail, mediaObj is null",
-                "mediaObj is null, send failed!"
-            )
+            // The send-data branch can be extracted to another method of this listener.
+            name = "onMMMenuItemSelected"
+            paramTypes("android.view.MenuItem", "int")
+            returnType = "void"
+            usingStrings("delete comment fail!!! snsInfo is null")
+            declaredClass {
+                usingStrings("send photo fail, mediaObj is null", "mediaObj is null, send failed!")
+            }
         }
     }
     private val methodImproveOnItemSelectedRegister2 by dexMethod(allowFailure = true) {

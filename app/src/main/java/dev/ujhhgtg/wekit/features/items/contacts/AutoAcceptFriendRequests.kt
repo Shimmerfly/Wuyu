@@ -55,10 +55,9 @@ object AutoAcceptFriendRequests : ClickableFeature(), IResolveDex, WeDatabaseLis
     private val status = MutableStateFlow("仅处理启用后收到的新好友申请")
     // All inspected supported structures use exactly these eight arguments and opcode 3.
     private val acceptConstructor by dexConstructor {
-        searchPackages("com.tencent.mm.pluginsdk.model")
         matcher {
             usingEqStrings("This NetSceneVerifyUser init MUST use opcode == MM_VERIFYUSER_VERIFYOK")
-            paramCount = 8
+            paramTypes("int", "java.lang.String", "java.lang.String", "int", "java.lang.String", "int", "java.util.List", null)
         }
     }
     override fun resolveDex(dexKit: WuyuDexBridge) = Unit

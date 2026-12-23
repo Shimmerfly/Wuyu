@@ -725,7 +725,8 @@ object ConversationGrouping : ClickableFeature(), IResolveDex {
 
         methodRecyclerSubmitUiChange.hookBefore {
             if (!recyclerLists.contains(thisObject)) return@hookBefore
-            val pendingData = args[0]!!
+            val pendingData = if (fieldRecyclerEnvelope.isPlaceholder) args[0]!!
+                else fieldRecyclerEnvelope.field.get(args[0])!!
             @Suppress("UNCHECKED_CAST")
             val rows = fieldRecyclerPendingItems.field.get(pendingData) as MutableList<Any>
             filterRecyclerRows(rows, filterFor(thisObject!!))
@@ -735,7 +736,7 @@ object ConversationGrouping : ClickableFeature(), IResolveDex {
     private fun captureRecyclerList(adapter: Any) {
         recyclerLists.add(fieldRecyclerMvvmList.field.get(adapter)!!)
         val applied = adapter.javaClass.reflekt().firstMethod {
-            parameters(methodRecyclerSubmitUiChange.method.parameterTypes.single())
+            parameters(fieldRecyclerPendingItems.field.declaringClass)
             returnType = Void.TYPE
         }.self
         if (hookedRecyclerAppliedMethods.add(applied)) {
@@ -1163,6 +1164,7 @@ object ConversationGrouping : ClickableFeature(), IResolveDex {
 
     private val methodRecyclerSubmitUiChange by dexMethod()
 
+    private val fieldRecyclerEnvelope by dexField()
     private val fieldRecyclerPendingItems by dexField()
 
     private val fieldRecyclerMvvmList by dexField()
@@ -1188,6 +1190,7 @@ object ConversationGrouping : ClickableFeature(), IResolveDex {
             classRecyclerRow.setPlaceholderDescriptor(true, reason)
             fieldRecyclerRowConversation.setPlaceholderDescriptor(true, reason)
             methodRecyclerSubmitUiChange.setPlaceholderDescriptor(true, reason)
+            fieldRecyclerEnvelope.setPlaceholderDescriptor(true, reason)
             fieldRecyclerPendingItems.setPlaceholderDescriptor(true, reason)
             fieldRecyclerMvvmList.setPlaceholderDescriptor(true, reason)
             methodRecyclerRefreshAll.setPlaceholderDescriptor(true, reason)
@@ -1257,16 +1260,40 @@ object ConversationGrouping : ClickableFeature(), IResolveDex {
                 )
             }
         }
-        fieldRecyclerPendingItems.find(dexKit) {
-            matcher {
-                declaredClass(methodRecyclerSubmitUiChange.data.paramTypeNames.single())
-                type = "java.util.List"
-                addReadMethod {
-                    declaredClass(methodRecyclerSubmitUiChange.data.declaredClassName)
-                    paramTypes(methodRecyclerSubmitUiChange.data.paramTypeNames.single())
-                    usingEqStrings("submitUIChange callback:", " currentDataListVersion:")
+        // ConcurrentMvvmList can receive (snapshotVersion, pendingData) in a wrapper.
+        // Its adapter still receives the unwrapped payload. Only latestList is read-only:
+        // the other list referenced here (diffActionList) is also overwritten on stale diffs.
+        val submit = methodRecyclerSubmitUiChange.data
+        val argument = submit.paramTypes.single()
+        val envelopes = argument.fields.filter { field ->
+            field.type.methods.any { it.name == "getKey" && "MvvmListPendingData" in it.usingStrings } &&
+                argument.methods.any { it.isConstructor && it.paramTypeNames == listOf("long", field.typeName) }
+        }
+        if (envelopes.isEmpty()) {
+            fieldRecyclerEnvelope.setPlaceholderDescriptor(true, "submitUIChange takes the pending data directly")
+            fieldRecyclerPendingItems.find(dexKit) {
+                matcher {
+                    declaredClass(argument.name)
+                    type = "java.util.List"
+                    addReadMethod {
+                        declaredClass(submit.declaredClassName)
+                        paramTypes(argument.name)
+                        usingEqStrings("submitUIChange callback:", " currentDataListVersion:")
+                    }
                 }
             }
+        } else {
+            val envelope = envelopes.single()
+            val fields = submit.usingFields
+            check(fields.any { it.field == envelope } &&
+                submit.invokes.any { it.paramTypeNames == listOf(envelope.typeName) && it.returnTypeName == "void" })
+            fieldRecyclerEnvelope.setDescriptor(envelope)
+            val lists = fields.map { it.field }.distinct().filter {
+                it.declaredClassName == envelope.typeName && it.typeName == "java.util.List"
+            }
+            fieldRecyclerPendingItems.setDescriptor(lists.single { list ->
+                fields.none { it.field == list && it.usingType == dev.ujhhgtg.wekit.wuyudex.result.FieldUsingType.Write }
+            })
         }
         methodRecyclerRefreshAll.find(dexKit) {
             matcher {
@@ -1287,10 +1314,21 @@ object ConversationGrouping : ClickableFeature(), IResolveDex {
                 declaredClass(methodRecyclerSubmitUiChange.data.declaredClassName)
                 type = "boolean"
                 addReadMethod { usingStrings("already loading, ignore StartLoad type=") }
-                addWriteMethod {
-                    name = "onStateChanged"
-                    paramCount = 2
-                    returnType = "void"
+                if (envelopes.isNotEmpty()) {
+                    // Concurrent lists cancel the active load in a separate cleanup method.
+                    modifiers(ReflectModifier.VOLATILE)
+                    addWriteMethod {
+                        declaredClass(submit.declaredClassName)
+                        paramCount = 0
+                        returnType = "void"
+                        addInvoke { paramTypes(null, "java.util.concurrent.CancellationException", "int", "java.lang.Object") }
+                    }
+                } else {
+                    addWriteMethod {
+                        name = "onStateChanged"
+                        paramCount = 2
+                        returnType = "void"
+                    }
                 }
             }
         }

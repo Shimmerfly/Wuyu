@@ -32,7 +32,11 @@ object ForceTabletMode : SwitchFeature(), IResolveDex {
 //    }
     private val methodOtherDeviceLoginButtonIsVisible by dexMethod {
         matcher {
-            usingEqStrings("loginAsOtherDeviceBtn")
+            usingEqStrings("loginAsOtherDeviceBtn", "updateLoginAsExdevice")
+            returnType = "void"
+            paramCount(2, 3)
+            // Exclude the activities that now reference the same view in initView/onCreate.
+            addInvoke { name = "setVisibility" }
         }
     }
 //    private val methodCgiCheckLoginAsPad by dexMethod {

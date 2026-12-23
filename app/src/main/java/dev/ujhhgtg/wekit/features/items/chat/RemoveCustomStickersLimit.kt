@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import dev.ujhhgtg.reflekt.reflekt
 import dev.ujhhgtg.wekit.R
+import dev.ujhhgtg.wekit.wuyudex.WuyuDexBridge
 import dev.ujhhgtg.wekit.data.KvStore.prefOption
 import dev.ujhhgtg.wekit.dexkit.abc.IResolveDex
 import dev.ujhhgtg.wekit.dexkit.dsl.data
@@ -97,13 +98,22 @@ object RemoveCustomStickersLimit : ClickableFeature(), IResolveDex {
         }
     }
 
-    private val methodConditionallyShowDialog by dexMethod {
-        matcher {
-            declaredClass {
-                usingEqStrings("uninstallEmoticon Failed to send net scene: ")
+    private val methodConditionallyShowDialog by dexMethod()
+
+    override fun resolveDex(dexKit: WuyuDexBridge) {
+        // The same entry now calls a zero-argument storage getter instead of reading the key inline.
+        val entries = dexKit.findMethod {
+            matcher {
+                declaredClass { usingEqStrings("uninstallEmoticon Failed to send net scene: ") }
+                paramTypes("android.content.Context", "java.lang.String", "java.lang.String", "int", "int", "boolean")
+                returnType = "boolean"
             }
-            usingEqStrings("custom_full")
         }
+        methodConditionallyShowDialog.setDescriptor(entries.single { entry ->
+            "custom_full" in entry.usingStrings || entry.invokes.any {
+                it.paramCount == 0 && it.returnTypeName == "boolean" && "custom_full" in it.usingStrings
+            }
+        })
     }
 
     private fun putCustomFullFalseInMmkv() {

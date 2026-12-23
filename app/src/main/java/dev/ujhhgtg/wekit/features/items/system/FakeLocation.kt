@@ -61,7 +61,10 @@ object FakeLocation : ClickableFeature(), IResolveDex {
     private val methodDefaultManager by dexMethod {
         matcher {
             name = "onLocationChanged"
-            usingEqStrings("MicroMsg.DefaultTencentLocationManager", "[mlocationListener]error:%d, reason:%s")
+            paramTypes("com.tencent.map.geolocation.sapp.TencentLocation", "int", "java.lang.String")
+            returnType = "void"
+            // The error log moved to a helper. The same listener still owns onStatusUpdate.
+            declaredClass { usingEqStrings("MicroMsg.DefaultTencentLocationManager", "[mlocationListener]name:%s, status:%d, desc:%s") }
         }
     }
 

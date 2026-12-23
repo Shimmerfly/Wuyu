@@ -143,10 +143,9 @@ object AutoAddNearbyFriends : ClickableFeature(), IResolveDex {
     // The host explicitly separates opcode 2 (request) from opcode 3 (accept).
     // Nine-argument overload retains nearby anti-spam tickets, scene 18 and the greeting.
     private val ctorSendVerification by dexConstructor {
-        searchPackages("com.tencent.mm.pluginsdk.model")
         matcher {
             declaredClass {
-                usingEqStrings("MicroMsg.NetSceneVerifyUser.dkverify",
+                usingEqStrings("MicroMsg.NetSceneVerifyUser.dkverify", "getLabelIdList, %s",
                     "This NetSceneVerifyUser init NEVER use opcode == MM_VERIFYUSER_VERIFYOK")
             }
             paramTypes(int, List::class.java, List::class.java, List::class.java,

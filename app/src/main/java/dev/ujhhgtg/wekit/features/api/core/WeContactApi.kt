@@ -101,18 +101,18 @@ object WeContactApi : ApiFeature(), IResolveDex {
         }
 
     private val ctorNetSceneVerifyUser by dexConstructor {
-        searchPackages("com.tencent.mm.pluginsdk.model")
         matcher {
             usingEqStrings("MicroMsg.NetSceneVerifyUser.dkverify", "getLabelIdList, %s")
+            paramTypes(int, BString, BString, int, BString, int, List::class.java, null)
         }
     }
 
     private val ctorNetSceneVerifyUserProbe by dexConstructor {
-        searchPackages("com.tencent.mm.pluginsdk.model")
         matcher {
             declaredClass {
                 usingEqStrings(
                     "MicroMsg.NetSceneVerifyUser.dkverify",
+                    "getLabelIdList, %s",
                     "This NetSceneVerifyUser init NEVER use opcode == MM_VERIFYUSER_VERIFYOK",
                 )
             }

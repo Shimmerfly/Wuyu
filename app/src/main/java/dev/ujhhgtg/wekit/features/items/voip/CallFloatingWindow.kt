@@ -544,8 +544,13 @@ object CallFloatingWindow : ClickableFeature(), IResolveDex {
                 (it.paramTypeNames == listOf("long") && it.returnTypeName == "void" ||
                     it.paramCount == 0 && it.returnTypeName == "boolean") &&
                     it.usingFields.any { use -> use.field == audio } &&
-                    it.invokes.any { call -> call.isConstructor &&
-                        call.declaredClassName == "com.tencent.mm.autogen.mmdata.rpt.VoipButtonStatusStruct" }
+                    it.invokes.any { call ->
+                        val report = "com.tencent.mm.autogen.mmdata.rpt.VoipButtonStatusStruct"
+                        (call.isConstructor && call.declaredClassName == report) ||
+                            (call.paramTypeNames == listOf("long", "long", "long", "boolean", "long", "int", "java.lang.String") &&
+                                call.returnTypeName == "void" &&
+                                call.invokes.any { it.isConstructor && it.declaredClassName == report })
+                    }
             }.map { callback ->
                 (listOf(callback) + callback.invokes.filter { it.declaredClassName == audio.typeName })
                     .flatMap { it.usingFields }.filter {

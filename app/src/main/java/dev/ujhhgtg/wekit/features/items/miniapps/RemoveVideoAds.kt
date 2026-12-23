@@ -21,8 +21,13 @@ object RemoveVideoAds : SwitchFeature(), IResolveDex {
     private fun isCandidate(path: String) = path.substringAfterLast('/') in candidates
 
     private val methodInjectLibScript by dexMethod {
-        searchPackages("com.tencent.mm.plugin.appbrand.utils")
-        matcher { usingEqStrings("MicroMsg.JsValidationInjector", "hy: injecting file %s") }
+        matcher {
+            // Host utility and runtime packages may both be minified.
+            usingEqStrings("MicroMsg.JsValidationInjector", "hy: injecting file %s")
+            paramTypes(null, null, "java.lang.String", "java.lang.String", "java.lang.String",
+                "int", "java.lang.String", null, null)
+            returnType = "void"
+        }
     }
     private val methodPkgReaderFile by dexMethod(allowFailure = true) {
         searchPackages("com.tencent.mm.plugin.appbrand.appcache")
