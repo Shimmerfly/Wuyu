@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import dev.ujhhgtg.wekit.ui.content.m3.GlassScrollScaffold
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.ui.window.Dialog
@@ -57,13 +58,18 @@ import com.composables.icons.materialsymbols.outlined.Info
 import com.composables.icons.materialsymbols.outlined.Manage_search
 import com.composables.icons.materialsymbols.outlined.Notifications
 import com.composables.icons.materialsymbols.outlined.Settings
-import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.lerp
+import dev.ujhhgtg.wekit.ui.content.m3.liquidPressAmount
+import dev.ujhhgtg.wekit.ui.utils.theme.touchGlass
 import dev.ujhhgtg.wekit.ui.content.m3.SegmentedColumn
 import dev.ujhhgtg.wekit.ui.content.m3.SwitchWidget
-import dev.ujhhgtg.wekit.ui.content.liquid.rememberCombinedBackdrop
-import dev.ujhhgtg.wekit.ui.utils.theme.LocalWuyuGlass
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -321,20 +327,21 @@ private fun WuyuHomeScreen(
     val settings = remember(featureRevision) { WuyuCatalog.entries.filter { it.isSetting } }
     val services = remember { WuyuCatalog.entries.filterNot { it.isSetting } }
     val counts = remember(featureRevision) { WuyuMenu.categories.associate { it.id to wuyuCategoryEntries(it.id).size } }
-    val searchResults = remember(query, featureRevision) {
-        if (query.isBlank()) emptyList()
+    val keyword = query.trim()
+    val searchResults = remember(keyword, featureRevision) {
+        if (keyword.isEmpty()) emptyList()
         else WuyuCatalog.entries.filter {
-            it.title.contains(query, ignoreCase = true) || it.description.contains(query, ignoreCase = true)
+            it.title.contains(keyword, ignoreCase = true) || it.description.contains(keyword, ignoreCase = true)
         }
     }
-    val packResults = remember(query) {
-        if (query.isBlank()) emptyList()
+    val packResults = remember(keyword) {
+        if (keyword.isEmpty()) emptyList()
         else WuyuMenu.packs.filter {
-            it.title.contains(query, ignoreCase = true) || it.description.contains(query, ignoreCase = true)
+            it.title.contains(keyword, ignoreCase = true) || it.description.contains(keyword, ignoreCase = true)
         }
     }
 
-    WuyuPage(
+    GlassScrollScaffold(
         title = if (searchOpen) "搜索" else when (rootTab) {
             1 -> "功能"
             2 -> "外观"
@@ -351,11 +358,7 @@ private fun WuyuHomeScreen(
                 )
             }
         },
-    ) {
-        val scene = LocalWuyuGlass.current
-        // Only record the scrollable content, not the bar that samples it.
-        val feed = if (scene != null && !searchOpen) rememberLayerBackdrop() else null
-        val barBackdrop = if (scene != null && feed != null) rememberCombinedBackdrop(scene, feed) else scene
+    ) { insets, list, barBackdrop ->
         // Keep the four tab positions independent; opening search must always reveal the field.
         val tabStates = listOf(
             rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState(),
@@ -365,8 +368,11 @@ private fun WuyuHomeScreen(
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = if (searchOpen) searchState else tabStates[rootTab],
-                modifier = Modifier.fillMaxSize().m3BackdropLayer(feed),
-                contentPadding = PaddingValues(top = 4.dp, bottom = if (searchOpen) 24.dp else 104.dp),
+                modifier = list,
+                contentPadding = PaddingValues(
+                    top = insets.calculateTopPadding() + 4.dp,
+                    bottom = insets.calculateBottomPadding() + if (searchOpen) 24.dp else 104.dp,
+                ),
             ) {
                 if (searchOpen) {
                     item(key = "searchField") {
@@ -377,24 +383,36 @@ private fun WuyuHomeScreen(
                             onValueChange = onQueryChange,
                             placeholder = { Text("搜索功能、服务和扩展包") },
                             leadingIcon = { Icon(MaterialSymbols.Outlined.Search, null) },
+                            trailingIcon = {
+                                if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
+                                    Icon(MaterialSymbols.Outlined.Close, "清空")
+                                }
+                            },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
                             ),
-                            modifier = Modifier.fillMaxWidth().padding(16.dp).wuyuGlass(RoundedCornerShape(28.dp)).focusRequester(focus),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                .touchGlass(RoundedCornerShape(28.dp)).focusRequester(focus),
                         )
                     }
                 }
-                if (query.isNotBlank()) {
+                if (keyword.isNotEmpty()) {
                     item { WuyuSectionHeader("搜索结果", "${searchResults.size + packResults.size} 项") }
-                    items(searchResults, key = { it.technicalId }) { entry ->
-                        WuyuRow(
-                            title = entry.title,
-                            description = entry.description,
-                            onClick = {
-                                if (entry.isSetting) onFeature(entry.technicalId) else onService(entry.technicalId)
-                            },
-                        )
+                    items(searchResults.chunked(5), key = { "result:" + it.first().technicalId }) { group ->
+                        SegmentedColumn {
+                            group.forEach { entry ->
+                                item(key = entry.technicalId) {
+                                    if (entry.isSetting) {
+                                        WuyuFeatureListRow(entry, featureById[entry.technicalId], activity) {
+                                            onFeature(entry.technicalId)
+                                        }
+                                    } else NavigationItem(entry.title, MaterialSymbols.Outlined.Tune, entry.description) {
+                                        onService(entry.technicalId)
+                                    }
+                                }
+                            }
+                        }
                     }
                     items(packResults, key = { "pack:${it.id}" }) { pack ->
                         WuyuRow(pack.title, pack.description, onClick = { onPack(pack.id) })
@@ -413,47 +431,39 @@ private fun WuyuHomeScreen(
                     }
                 } else when (rootTab) {
                     0 -> {
-                        val enabledCount = settings.count {
-                            val feature = featureById[it.technicalId]
-                            feature is SwitchFeature && feature.isEnabled
+                        item(key = "overview") {
+                            val enabledCount = remember(featureRevision) { wuyuCategoryEntries("enabled").size }
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OverviewTile("已启用", enabledCount, MaterialSymbols.Outlined.Check_circle,
+                                    Modifier.weight(1f)) { onCategory("enabled") }
+                                OverviewTile("全部功能", settings.size, MaterialSymbols.Outlined.Tune,
+                                    Modifier.weight(1f)) { onRootTabChange(1) }
+                            }
                         }
-                        item {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                                .wuyuGlass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("已启用", color = colors.secondary, fontSize = 13.sp)
-                                        Row(verticalAlignment = Alignment.Bottom) {
-                                            Text(enabledCount.toString(), color = colors.text, fontSize = 36.sp,
-                                                lineHeight = 42.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(" 项功能", color = colors.secondary, fontSize = 14.sp,
-                                                modifier = Modifier.padding(bottom = 5.dp))
-                                        }
-                                    }
-                                    Text("Wuyu  ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}",
-                                        color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.background(colors.accent.copy(alpha = 0.10f),
-                                            RoundedCornerShape(20.dp)).padding(horizontal = 13.dp, vertical = 7.dp))
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    WuyuQuickAction("已启用", MaterialSymbols.Outlined.Check_circle, Modifier.weight(1f)) {
-                                        onCategory("enabled")
-                                    }
-                                    WuyuQuickAction("朋友圈", MaterialSymbols.Outlined.Camera, Modifier.weight(1f)) {
-                                        onCategory("moments")
-                                    }
-                                    WuyuQuickAction("外观", MaterialSymbols.Outlined.Tune, Modifier.weight(1f), onAppearance)
-                                }
+                        item(key = "shortcuts") {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                                .touchGlass().padding(6.dp)) {
+                                WuyuQuickAction("聊天", MaterialSymbols.Outlined.Chat, Modifier.weight(1f)) { onCategory("chat") }
+                                WuyuQuickAction("朋友圈", MaterialSymbols.Outlined.Camera, Modifier.weight(1f)) { onCategory("moments") }
+                                WuyuQuickAction("外观", MaterialSymbols.Outlined.Imagesearch_roller, Modifier.weight(1f), onAppearance)
+                                WuyuQuickAction("解析", MaterialSymbols.Outlined.Manage_search, Modifier.weight(1f), onDexUpdate)
                             }
                         }
                         item {
-                            SegmentedColumn(title = "微信搜索") {
-                                listOf("主页搜索框", "对话搜索聊天记录").forEach { id ->
+                            SegmentedColumn(title = "常用开关") {
+                                listOf("主页搜索框", "对话搜索聊天记录", "禁用朋友圈折叠").forEach { id ->
                                     val feature = featureById[id] as? SwitchFeature ?: return@forEach
                                     val entry = WuyuCatalog.byTechnicalId.getValue(id)
                                     item(key = id) {
                                         SwitchWidget(
-                                            icon = if (id == "主页搜索框") MaterialSymbols.Outlined.Search else MaterialSymbols.Outlined.Chat,
+                                            icon = when (id) {
+                                                "主页搜索框" -> MaterialSymbols.Outlined.Search
+                                                "禁用朋友圈折叠" -> MaterialSymbols.Outlined.Camera
+                                                else -> MaterialSymbols.Outlined.Chat
+                                            },
                                             title = entry.title, description = entry.description,
                                             checked = wuyuChecked(feature), trailingDivider = true,
                                             onClick = { onFeature(id) },
@@ -464,14 +474,8 @@ private fun WuyuHomeScreen(
                             }
                         }
                         item {
-                            SegmentedColumn(title = "常用入口") {
-                                item { NavigationItem("全部功能", MaterialSymbols.Outlined.Tune, "${settings.size} 项可配置功能") { onRootTabChange(1) } }
-                                item { NavigationItem("遥遥领先公告", MaterialSymbols.Outlined.Notifications, onClick = onAnnouncement) }
-                                item { NavigationItem("本机解析", MaterialSymbols.Outlined.Manage_search, "检查、更新与失败详情", onDexUpdate) }
-                            }
-                        }
-                        item {
-                            SegmentedColumn(title = "群聊工具") {
+                            SegmentedColumn(title = "聊天与群组") {
+                                item { NavigationItem("聊天工具栏", MaterialSymbols.Outlined.Tune, "设置语音通话等快捷操作") { onFeature("聊天工具栏") } }
                                 item { NavigationItem("隐藏 @ 与引用提醒", MaterialSymbols.Outlined.Chat) { onFeature("@所有人") } }
                                 item { NavigationItem("关键词 @全体", MaterialSymbols.Outlined.Notifications) { onFeature("自动回复") } }
                                 item { NavigationItem("成员与改名提醒", MaterialSymbols.Outlined.Groups) { onFeature("群成员行为监控") } }
@@ -479,9 +483,14 @@ private fun WuyuHomeScreen(
                         }
                     }
                     1 -> {
+                        item {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                .touchGlass().padding(6.dp)) {
+                                WuyuQuickAction("已启用功能", MaterialSymbols.Outlined.Check_circle, Modifier.weight(1f)) { onCategory("enabled") }
+                                WuyuQuickAction("新功能", MaterialSymbols.Outlined.History, Modifier.weight(1f)) { onCategory("new") }
+                            }
+                        }
                         item { WuyuSectionHeader("功能分类", "${settings.size} 项") }
-                        item { WuyuRow("已启用功能", "查看并管理当前开启的功能", onClick = { onCategory("enabled") }) }
-                        item { WuyuRow("新功能", "查看近期加入的功能", onClick = { onCategory("new") }) }
                         if (!dashboard) {
                             items(WuyuMenu.categories.chunked(5), key = { "group:" + it.first().id }) { group ->
                                 SegmentedColumn {
@@ -521,10 +530,16 @@ private fun WuyuHomeScreen(
                     }
                     else -> {
                         item {
+                            SegmentedColumn(title = "遥遥领先  ·  ${dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME}") {
+                                item { NavigationItem("状态与关于", MaterialSymbols.Outlined.Info, "版本信息与运行状态", onStatus) }
+                                item { NavigationItem("遥遥领先公告", MaterialSymbols.Outlined.Notifications, onClick = onAnnouncement) }
+                            }
+                        }
+                        item {
                             SegmentedColumn(title = "管理") {
                                 item { NavigationItem("配置与管理", MaterialSymbols.Outlined.Settings, "备份、恢复、语言与解析", onManagement) }
                                 item { NavigationItem("运行日志", MaterialSymbols.Outlined.History, onClick = onLogs) }
-                                item { NavigationItem("状态与关于", MaterialSymbols.Outlined.Info, dev.ujhhgtg.wekit.BuildConfig.VERSION_NAME, onStatus) }
+                                item { NavigationItem("本机解析", MaterialSymbols.Outlined.Manage_search, "检查、更新与失败详情", onDexUpdate) }
                             }
                         }
                         item {
@@ -549,6 +564,25 @@ private fun WuyuHomeScreen(
 }
 
 @Composable
+private fun OverviewTile(
+    title: String, count: Int, icon: ImageVector, modifier: Modifier, onClick: () -> Unit,
+) {
+    val colors = wuyuColors()
+    Column(modifier.touchGlass().clickable(onClick = onClick).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, Modifier.size(19.dp), tint = colors.accent)
+            Text(title, color = colors.secondary, fontSize = 14.sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(count.toString(), color = colors.text, fontSize = 32.sp, lineHeight = 38.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Icon(MaterialSymbols.Outlined.Chevron_right, null, tint = colors.secondary)
+        }
+    }
+}
+
+@Composable
 private fun WuyuQuickAction(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -557,7 +591,7 @@ private fun WuyuQuickAction(
 ) {
     val colors = wuyuColors()
     Column(
-        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface.copy(alpha = 0.46f)).clickable(onClick = onClick)
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -581,35 +615,76 @@ private fun WuyuRootBottomBar(
         "外观" to MaterialSymbols.Outlined.Imagesearch_roller,
         "我的" to MaterialSymbols.Outlined.Account_circle,
     )
-    val motion = !WuyuVisualPreferences.economy && WuyuVisualPreferences[GlassControl.MOTION] > 0
-    val position by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = if (motion) spring(stiffness = 440f, dampingRatio = 0.78f) else snap(),
+    val motion = if (WuyuVisualPreferences.economy) 0f else WuyuVisualPreferences[GlassControl.MOTION] / 100f
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val select by rememberUpdatedState(onSelected)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    var velocity by remember { mutableStateOf(0f) }
+    var finger by remember { mutableStateOf(Offset.Unspecified) }
+    val anim by animateFloatAsState(
+        targetValue = drag ?: selectedIndex.toFloat(),
+        animationSpec = if (motion > 0f && drag == null) spring(stiffness = 420f, dampingRatio = 0.68f) else snap(),
         label = "glassTabPosition",
     )
+    val position = drag ?: anim
+    val press = liquidPressAmount(drag != null)
+    val speed by animateFloatAsState(
+        targetValue = velocity * motion, animationSpec = spring(stiffness = 700f), label = "glassTabVelocity",
+    )
+    val capsule = RoundedCornerShape(28.dp)
     BoxWithConstraints(
         modifier.fillMaxWidth().wuyuGlass(RoundedCornerShape(36.dp), backdrop, true).padding(6.dp)
+            .pointerInput(rtl) {
+                val last = items.lastIndex
+                var previousTime = 0L
+                fun follow(point: Offset) {
+                    val x = if (rtl) size.width - point.x else point.x
+                    drag = (x * items.size / size.width.coerceAtLeast(1) - 0.5f).coerceIn(0f, last.toFloat())
+                    finger = point
+                }
+                try {
+                    detectHorizontalDragGestures(
+                        onDragStart = { previousTime = 0L; follow(it) },
+                        onDragCancel = { drag = null; velocity = 0f },
+                        onDragEnd = {
+                            val target = drag?.roundToInt()
+                            drag = null
+                            velocity = 0f
+                            if (target != null) select(target)
+                        },
+                    ) { change, dx ->
+                        val dt = change.uptimeMillis - previousTime
+                        if (dt in 1L..100L) velocity = (kotlin.math.abs(dx) / (dt * density * 1.5f)).coerceAtMost(1f)
+                        previousTime = change.uptimeMillis
+                        follow(change.position)
+                    }
+                } finally {
+                    drag = null
+                    velocity = 0f
+                }
+            }
     ) {
         val tabWidth = maxWidth / items.size.toFloat()
-        val capsule = RoundedCornerShape(28.dp)
-        // Single moving lens, always beneath both label and icon; the feed excludes the dock.
+        val physical = if (rtl) items.lastIndex - position else position
+        val light = if (press > 0f) Offset(finger.x - physical * constraints.maxWidth / items.size, finger.y)
+            else Offset.Unspecified
         Box(
             Modifier.offset { IntOffset((position * tabWidth.toPx()).roundToInt(), 0) }
                 .width(tabWidth).height(56.dp)
                 .graphicsLayer {
-                    val stretch = kotlin.math.abs(position - selectedIndex).coerceAtMost(1f)
-                    scaleX = 1f + stretch * 0.09f
-                    scaleY = 1f - stretch * 0.08f
+                    val stretch = if (drag != null) speed else kotlin.math.abs(position - selectedIndex).coerceAtMost(1f) * motion
+                    scaleX = 1f + stretch * 0.15f + press * 0.05f
+                    scaleY = 1f - stretch * 0.10f + press * 0.07f
                 }
-                .wuyuGlass(capsule, backdrop, true)
-                .background(colors.accent.copy(alpha = 0.13f))
+                .wuyuGlass(capsule, backdrop, true, interaction = light, pressed = press)
+                .background(colors.accent.copy(alpha = 0.14f))
         )
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             items.forEachIndexed { index, (label, icon) ->
                 val selected = selectedIndex == index
-                val tint = if (selected) colors.accent else colors.secondary
-                val iconScale by animateFloatAsState(if (selected && motion) 1.1f else 1f,
-                    animationSpec = spring(stiffness = 520f), label = "glassTabIcon")
+                val proximity = 1f - kotlin.math.abs(position - index).coerceAtMost(1f)
+                val tint = lerp(colors.secondary, colors.accent, proximity)
+                val iconScale = 1f + proximity * (0.14f * motion + 0.06f * press)
                 Column(
                     Modifier.weight(1f).height(56.dp).clip(capsule)
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelected(index) }),
@@ -676,9 +751,12 @@ private fun WuyuCategoryScreen(
     val entries = remember(category.id, revision) {
         wuyuCategoryEntries(category.id)
     }
-    WuyuPage(title = category.title, onBack = onBack) {
-        LazyColumn {
-            item { WuyuSectionHeader("功能", "${entries.size} 项") }
+    GlassScrollScaffold(title = category.title, onBack = onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
+            item {
+                val enabled = entries.count { (featureById[it.technicalId] as? SwitchFeature)?.isEnabled == true }
+                WuyuSectionHeader("共 ${entries.size} 项", "已启用 $enabled 项")
+            }
             if (entries.isEmpty()) item { WuyuEmpty("当前分类暂无功能") }
             items(entries.chunked(6), key = { it.first().technicalId }) { group ->
                 SegmentedColumn {
@@ -735,10 +813,12 @@ private fun WuyuFeatureScreen(
     }
     val switchFeature = feature as? SwitchFeature
     val clickableFeature = feature as? ClickableFeature
-    WuyuPage(title = entry.title, onBack = onBack) {
-        LazyColumn {
-            item { WuyuDescription(entry.title, entry.description) }
-            item { WuyuSectionHeader("功能设置") }
+    GlassScrollScaffold(title = entry.title, onBack = onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
+            item {
+                val category = WuyuMenu.categories.firstOrNull { it.id == entry.categoryId }
+                WuyuDescription(category?.title ?: "功能说明", entry.description)
+            }
             if (feature == null) {
                 item { WuyuEmpty("功能未加载") }
             } else {
@@ -763,11 +843,12 @@ private fun WuyuFeatureScreen(
                 }
                 if (clickableFeature != null) {
                     item {
-                        WuyuRow(
-                            title = if (clickableFeature.noSwitchWidget) "打开功能" else "打开功能设置",
-                            description = "进入该功能的配置与操作页面",
-                            onClick = { wuyuOpenFeature(clickableFeature, activity) },
-                        )
+                        SegmentedColumn {
+                            item {
+                                NavigationItem(if (clickableFeature.noSwitchWidget) "打开功能" else "功能设置",
+                                    MaterialSymbols.Outlined.Tune) { wuyuOpenFeature(clickableFeature, activity) }
+                            }
+                        }
                     }
                 }
                 if (feature === VoicePanel) {
@@ -825,8 +906,8 @@ private fun wuyuOpenFeature(feature: ClickableFeature, activity: ComponentActivi
 @Composable
 private fun WuyuServicesScreen(onBack: () -> Unit, onService: (String) -> Unit) {
     val entries = remember { WuyuCatalog.entries.filterNot { it.isSetting } }
-    WuyuPage(title = "内部服务", onBack = onBack) {
-        LazyColumn {
+    GlassScrollScaffold(title = "内部服务", onBack = onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
             item { WuyuSectionHeader("服务", "${entries.size} 项") }
             items(entries, key = { it.technicalId }) { entry ->
                 WuyuRow(entry.title, entry.description, onClick = { onService(entry.technicalId) })
@@ -839,8 +920,8 @@ private fun WuyuServicesScreen(onBack: () -> Unit, onService: (String) -> Unit) 
 @Composable
 private fun WuyuServiceScreen(entry: WuyuCatalogEntry, feature: BaseFeature?, onBack: () -> Unit) {
     val service = feature as? ApiFeature
-    WuyuPage(title = entry.title, onBack = onBack) {
-        LazyColumn {
+    GlassScrollScaffold(title = entry.title, onBack = onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
             item { WuyuDescription(entry.title, entry.description) }
             item { WuyuSectionHeader("运行状态") }
             item {
@@ -860,8 +941,8 @@ private fun WuyuServiceScreen(entry: WuyuCatalogEntry, feature: BaseFeature?, on
 
 @Composable
 private fun WuyuPacksScreen(onBack: () -> Unit, onPack: (String) -> Unit) {
-    WuyuPage(title = "扩展包", onBack = onBack) {
-        LazyColumn {
+    GlassScrollScaffold(title = "扩展包", onBack = onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
             item { WuyuSectionHeader("扩展包", "${WuyuMenu.packs.size} 个") }
             items(WuyuMenu.packs, key = { it.id }) { entry ->
                 WuyuRow(entry.title, entry.description, onClick = { onPack(entry.id) })

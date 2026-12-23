@@ -22,7 +22,13 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.window.Dialog
+import dev.ujhhgtg.wekit.ui.content.AlertDialogContent
+import dev.ujhhgtg.wekit.ui.content.liquid.rememberCombinedBackdrop
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalWuyuGlass
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -49,10 +55,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ujhhgtg.wekit.R
-import dev.ujhhgtg.wekit.ui.content.m3AppBarBlur
-import dev.ujhhgtg.wekit.ui.content.m3AppBarColor
 import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
-import dev.ujhhgtg.wekit.ui.content.rememberMaterial3BlurBackdrop
 
 /** Bottom padding so scrollable content clears the system nav bar comfortably. */
 val SETTINGS_CONTENT_BOTTOM_INSET = 32.dp
@@ -69,10 +72,10 @@ fun SettingsScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    GlassSettingsScaffold(title, onBack, toolbarActions = {
+    GlassScrollScaffold(title, onBack, toolbarActions = {
         Row { actions() }
-    }) {
-        LazyColumn(Modifier.fillMaxSize(), content = content)
+    }) { padding, list, _ ->
+        LazyColumn(list, contentPadding = padding, content = content)
     }
 }
 
@@ -85,8 +88,29 @@ fun GlassSettingsScaffold(
     toolbarActions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
+    GlassScrollScaffold(title, onBack, toolbarActions, captureList = false) { padding, _, _ ->
+        Box(Modifier.fillMaxSize().padding(padding)) { content() }
+    }
+}
+
+/**
+ * Pass the insets into the scroll container, not its parent. This keeps the first item
+ * visible at rest but lets the moving feed continue behind both floating controls.
+ * Record only the list, never a sibling that samples it.
+ */
+@Composable
+fun GlassScrollScaffold(
+    title: String,
+    onBack: (() -> Unit)?,
+    toolbarActions: @Composable () -> Unit = {},
+    captureList: Boolean = true,
+    content: @Composable (PaddingValues, Modifier, Backdrop?) -> Unit,
+) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     WuyuGlassScene {
+        val scene = LocalWuyuGlass.current
+        val feed = if (captureList && scene != null) rememberLayerBackdrop() else null
+        val glass = if (scene != null && feed != null) rememberCombinedBackdrop(scene, feed) else scene
         Scaffold(
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = Color.Transparent,
@@ -94,7 +118,7 @@ fun GlassSettingsScaffold(
                 ExpressiveCollapsingTopAppBar(
                     title = title,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        .wuyuGlass(RoundedCornerShape(26.dp)),
+                        .wuyuGlass(RoundedCornerShape(26.dp), glass, overContent = captureList),
                     navigationIcon = { if (onBack != null) ExpressiveBackButton(onClick = onBack) },
                     actions = { toolbarActions() },
                     scrollBehavior = scrollBehavior,
@@ -104,7 +128,7 @@ fun GlassSettingsScaffold(
                 )
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) { content() }
+            content(padding, Modifier.fillMaxSize().m3BackdropLayer(feed), glass)
         }
     }
 }
@@ -165,30 +189,27 @@ fun SettingsConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     if (!show) return
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !loading) {
-                if (loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(
-                        text = confirmLabel,
-                        color = if (destructive) {
-                            MaterialTheme.colorScheme.error
+    Dialog(onDismissRequest = { if (!loading) onDismiss() }) {
+        WuyuGlassScene(Modifier.fillMaxWidth(), floating = true) {
+            AlertDialogContent(
+                title = { Text(title) },
+                text = { Text(message) },
+                confirmButton = {
+                    TextButton(onClick = onConfirm, enabled = !loading) {
+                        if (loading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
-                            LocalContentColor.current
-                        },
-                    )
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !loading) { Text(dismissLabel) }
-        },
-    )
+                            Text(confirmLabel, color = if (destructive) MaterialTheme.colorScheme.error
+                                else LocalContentColor.current)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismiss, enabled = !loading) { Text(dismissLabel) }
+                },
+            )
+        }
+    }
 }
 
 /**

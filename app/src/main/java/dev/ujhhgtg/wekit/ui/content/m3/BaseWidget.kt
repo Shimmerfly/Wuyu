@@ -181,7 +181,7 @@ fun BaseWidget(
         hoveredShape = baseShape
     )
 
-    val itemModifier = if (glass) modifier.fillMaxWidth().wuyuGlass(baseShape) else modifier.fillMaxWidth()
+    val itemModifier = if (glass && !LocalGlassGroup.current) modifier.fillMaxWidth().wuyuGlass(baseShape) else modifier.fillMaxWidth()
 
     val leadingContent: (@Composable () -> Unit)? =
         if (icon != null || iconPlaceholder) {

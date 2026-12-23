@@ -14,7 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import dev.ujhhgtg.wekit.ui.utils.theme.wuyuGlass
+import dev.ujhhgtg.wekit.ui.utils.theme.touchGlass
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -41,10 +41,10 @@ fun AlertDialogContent(
             .padding(4.dp)
             .fillMaxWidth()
             .wrapContentHeight()
-            .wuyuGlass(MaterialTheme.shapes.extraLarge)
+            .touchGlass(MaterialTheme.shapes.extraLarge)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp)
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -60,7 +60,7 @@ fun AlertDialogContent(
                 }
                 title?.let {
                     val customStyle = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     CompositionLocalProvider(LocalTextStyle provides customStyle) {
                         it()
@@ -82,8 +82,8 @@ fun AlertDialogContent(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+            if (confirmButton != null || dismissButton != null) Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
                 val buttonTextStyle = MaterialTheme.typography.labelLarge

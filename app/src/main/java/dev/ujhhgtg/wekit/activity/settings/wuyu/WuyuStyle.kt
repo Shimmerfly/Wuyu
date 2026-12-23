@@ -7,13 +7,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import dev.ujhhgtg.wekit.ui.content.m3.LiquidSwitch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import dev.ujhhgtg.wekit.ui.utils.theme.wuyuGlass
+import dev.ujhhgtg.wekit.ui.utils.theme.touchGlass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,7 +123,7 @@ fun WuyuRow(
             .padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 4.dp)
             .graphicsLayer { scaleX = scale; scaleY = 1f - (1f - scale) * 0.65f }
             .then(if (grouped) Modifier.clip(shape).background(colors.surface.copy(alpha = 0.9f))
-                .border(0.5.dp, colors.line.copy(alpha = 0.45f), shape) else Modifier.wuyuGlass(shape))
+                .border(0.5.dp, colors.line.copy(alpha = 0.45f), shape) else Modifier.touchGlass(shape))
             .clickable(interactionSource = interaction, indication = null,
                 enabled = enabled && onClick != null) { onClick?.invoke() }
             .heightIn(min = if (compact) 52.dp else 62.dp)
@@ -152,17 +152,7 @@ fun WuyuRow(
 
 @Composable
 fun GlassSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
-    val colors = wuyuColors()
-    Switch(
-        checked = checked, onCheckedChange = onCheckedChange, enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedTrackColor = colors.accent.copy(alpha = 0.86f),
-            checkedThumbColor = Color.White,
-            uncheckedTrackColor = colors.secondary.copy(alpha = 0.16f),
-            uncheckedBorderColor = colors.secondary.copy(alpha = 0.22f),
-            uncheckedThumbColor = colors.surface,
-        ),
-    )
+    LiquidSwitch(checked, onCheckedChange, enabled)
 }
 
 @Composable

@@ -14,6 +14,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -21,6 +22,7 @@ import androidx.compose.ui.state.ToggleableState
 import com.composables.icons.materialsymbols.MaterialSymbols
 import com.composables.icons.materialsymbols.outlined.Check
 import com.composables.icons.materialsymbols.outlined.Close
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalGlassScene
 
 /**
  * A setting widget with a [Switch] trailing content.
@@ -75,9 +77,11 @@ fun SwitchWidget(
     }
 
     val separateClickAreas = onClick != null || trailingDivider
+    val liquid = LocalGlassScene.current
+    val separateAction = liquid && onClick != null
 
     BaseWidget(
-        modifier = modifier.semantics(mergeDescendants = true) {
+        modifier = if (separateAction) modifier else modifier.semantics(mergeDescendants = true) {
             role = Role.Switch
             toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
         },
@@ -92,7 +96,14 @@ fun SwitchWidget(
         clickHaptic = null,
         description = description
     ) { interactionSource ->
-        Switch(
+        if (liquid) LiquidSwitch(
+            checked = checked,
+            onCheckedChange = handleCheckedChange,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            modifier = if (separateAction) Modifier.semantics { contentDescription = title }
+                else Modifier.clearAndSetSemantics {},
+        ) else Switch(
             modifier = Modifier.clearAndSetSemantics {},
             enabled = enabled,
             checked = checked,

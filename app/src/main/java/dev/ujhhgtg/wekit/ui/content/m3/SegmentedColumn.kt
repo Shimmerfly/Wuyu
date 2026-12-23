@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalGlassScene
+import dev.ujhhgtg.wekit.ui.utils.theme.touchGlass
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -171,6 +174,7 @@ fun SegmentedColumn(
     titlePadding: PaddingValues = PaddingValues(start = PADDING_HORIZONTAL.dp, top = PADDING_VERTICAL.dp, bottom = 16.dp),
     content: SegmentedColumnScope.() -> Unit
 ) {
+    val glassGroup = LocalGlassScene.current && !LocalGlassGroup.current
     val scope = SegmentedColumnScope().apply(content)
     val allItems = scope.items
 
@@ -205,6 +209,7 @@ fun SegmentedColumn(
         val focusManager = LocalFocusManager.current
 
         Layout(
+            modifier = if (glassGroup && firstVisibleIndex >= 0) Modifier.touchGlass() else Modifier,
             content = {
                 allItems.forEachIndexed { index, itemData ->
                     key(itemData.key ?: index) {
@@ -281,7 +286,10 @@ fun SegmentedColumn(
                                     alpha = (currentProgress * 1.5f).coerceIn(0f, 1f)
                                 }
                         ) {
-                            CompositionLocalProvider(LocalSegmentedItemShape provides shape) {
+                            CompositionLocalProvider(
+                                LocalSegmentedItemShape provides shape,
+                                LocalGlassGroup provides (glassGroup || LocalGlassGroup.current),
+                            ) {
                                 Column(modifier = Modifier.padding(top = currentTopPadding)) {
                                     itemData.content(shape)
                                 }
@@ -312,3 +320,5 @@ fun SegmentedColumn(
         }
     }
 }
+
+val LocalGlassGroup = compositionLocalOf { false }

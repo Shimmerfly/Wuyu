@@ -8,32 +8,37 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import dev.ujhhgtg.wekit.ui.content.m3.GlassScrollScaffold
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.window.Dialog
-import com.composables.icons.materialsymbols.MaterialSymbols
 import dev.ujhhgtg.wekit.ui.content.AlertDialogContent
 import dev.ujhhgtg.wekit.ui.content.m3.BaseItemContainer
 import dev.ujhhgtg.wekit.ui.content.m3.IntNumberPickerWidget
+import dev.ujhhgtg.wekit.ui.content.m3.SettingSlider
+import dev.ujhhgtg.wekit.ui.content.m3.liquidPressAmount
 import dev.ujhhgtg.wekit.ui.content.m3.SegmentedColumn
 import dev.ujhhgtg.wekit.ui.content.m3.SwitchWidget
 import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
@@ -41,7 +46,7 @@ import dev.ujhhgtg.wekit.ui.content.rememberMaterial3BlurBackdrop
 import dev.ujhhgtg.wekit.ui.utils.theme.WuyuGlassScene
 import dev.ujhhgtg.wekit.ui.utils.theme.wuyuGlass
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,17 +57,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.ujhhgtg.wekit.ui.utils.theme.AppColorSpec
 import dev.ujhhgtg.wekit.ui.utils.theme.AppPaletteStyle
 import dev.ujhhgtg.wekit.ui.utils.theme.AppThemeMode
 import dev.ujhhgtg.wekit.ui.utils.theme.ThemeSettings
+import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
+import kotlin.math.roundToInt
 
 @Composable
 fun WuyuAppearanceScreen(onBack: () -> Unit) {
     var showSeedPicker by remember { mutableStateOf(false) }
-    WuyuPage(title = "外观与配色", onBack = onBack) {
-        LazyColumn {
+    val canBlur = LocalView.current.isHardwareAccelerated && isRenderEffectSupported()
+    GlassScrollScaffold(title = "外观与配色", onBack = onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
             item { GlassPreview() }
             item {
                 WuyuAppearanceChoice("玻璃预设", WuyuVisualPreferences.glassMaterial,
@@ -81,8 +100,12 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
                             BaseItemContainer {
                                 IntNumberPickerWidget(
                                     title = control.title,
-                                    enabled = !WuyuVisualPreferences.economy || control == GlassControl.TRANSPARENCY ||
-                                        control == GlassControl.LIGHT || control == GlassControl.RADIUS,
+                                    enabled = when (control) {
+                                        GlassControl.LENS -> !WuyuVisualPreferences.economy && canBlur && isRuntimeShaderSupported()
+                                        GlassControl.BLUR -> !WuyuVisualPreferences.economy && canBlur
+                                        GlassControl.MOTION, GlassControl.SHADOW -> !WuyuVisualPreferences.economy
+                                        else -> true
+                                    },
                                     value = WuyuVisualPreferences[control],
                                     startInt = control.min, endInt = control.max,
                                     valueSuffix = control.unit,
@@ -154,7 +177,7 @@ fun WuyuAppearanceScreen(onBack: () -> Unit) {
                 item {
                     WuyuRow("自选主色", "#%06X".format(ThemeSettings.seedColor and 0xFFFFFF),
                         onClick = { showSeedPicker = true },
-                        trailing = { Box(Modifier.size(28.dp).background(Color(ThemeSettings.seedColor))) })
+                        trailing = { Box(Modifier.size(28.dp).background(Color(ThemeSettings.seedColor), RoundedCornerShape(50))) })
                 }
             }
             item {
@@ -246,14 +269,14 @@ private fun WuyuSeedPicker(onDismiss: () -> Unit) {
         title = { Text("自选主色") },
         text = {
             Column {
-                Box(Modifier.fillMaxWidth().height(48.dp).background(Color(picked)))
+                Box(Modifier.fillMaxWidth().height(48.dp).background(Color(picked), RoundedCornerShape(14.dp)))
                 Text("#%06X".format(picked and 0xFFFFFF), Modifier.padding(vertical = 8.dp))
                 Text("色相 ${hue.toInt()}°")
-                Slider(value = hue, onValueChange = { hue = it }, valueRange = 0f..360f)
+                SeedSlider("色相", hue, 360f) { hue = it }
                 Text("饱和度 ${(saturation * 100).toInt()}%")
-                Slider(value = saturation, onValueChange = { saturation = it })
+                SeedSlider("饱和度", saturation) { saturation = it }
                 Text("亮度 ${(brightness * 100).toInt()}%")
-                Slider(value = brightness, onValueChange = { brightness = it })
+                SeedSlider("亮度", brightness) { brightness = it }
                 TextButton(onClick = {
                     val reset = FloatArray(3).also { AndroidColor.colorToHSV(ThemeSettings.DEFAULT_SEED_COLOR, it) }
                     hue = reset[0]; saturation = reset[1]; brightness = reset[2]
@@ -270,43 +293,88 @@ private fun WuyuSeedPicker(onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun SeedSlider(label: String, value: Float, maximum: Float = 1f, onChange: (Float) -> Unit) {
+    val state = remember(maximum) { SliderState(value = value, trackRange = 0f..maximum) }
+    state.value = value
+    SettingSlider(state, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label })
+}
+
+@Composable
 fun GlassPreview() {
-    val backdrop = rememberMaterial3BlurBackdrop(!WuyuVisualPreferences.economy)
+    val accelerated = LocalView.current.isHardwareAccelerated
+    val backdrop = rememberMaterial3BlurBackdrop(accelerated && !WuyuVisualPreferences.economy)
+    val blur = backdrop != null && WuyuVisualPreferences[GlassControl.BLUR] > 0
+    val lens = backdrop != null && isRuntimeShaderSupported() && WuyuVisualPreferences[GlassControl.LENS] > 0
+    val material = when {
+        blur && lens -> "磨砂 · 边缘折射"
+        blur -> "磨砂 · 无折射"
+        lens -> "通透 · 边缘折射"
+        else -> "轻量半透明"
+    }
     val colors = MaterialTheme.colorScheme
-    var width by remember { mutableFloatStateOf(1f) }
-    var sample by remember { mutableFloatStateOf(0.32f) }
+    var panel by remember { mutableStateOf(IntSize.Zero) }
+    var position by remember { mutableFloatStateOf(0.5f) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    val source = remember { MutableInteractionSource() }
+    val dragging by source.collectIsDraggedAsState()
+    val press = liquidPressAmount(dragging)
+    val travel = panel.width * 0.30f
     val drag = rememberDraggableState { distance ->
-        sample = (sample + distance / width).coerceIn(0.06f, 0.94f)
+        position = (position + distance / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        finger += Offset(distance, 0f)
     }
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            .height(156.dp).clip(RoundedCornerShape(28.dp))
-            .onSizeChanged { width = it.width.coerceAtLeast(1).toFloat() }
-            .draggable(drag, Orientation.Horizontal),
+            .heightIn(min = 168.dp).clip(RoundedCornerShape(28.dp))
+            .onSizeChanged { panel = it }
+            .draggable(drag, Orientation.Horizontal, interactionSource = source, onDragStarted = { finger = it })
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                setProgress { fraction ->
+                    position = fraction.coerceIn(0f, 1f)
+                    true
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
+        // A fixed, continuous pattern lets users compare an edge with the uncovered original.
         Canvas(Modifier.matchParentSize().m3BackdropLayer(backdrop)) {
             val w = size.width
             val h = size.height
-            val x = sample * w
             drawRect(Brush.linearGradient(listOf(colors.surfaceContainer, colors.tertiaryContainer)))
-            drawCircle(colors.primary.copy(alpha = 0.68f), h * 0.55f, Offset(x, h * 0.66f))
-            drawCircle(colors.tertiary.copy(alpha = 0.56f), h * 0.45f, Offset(w - x, h * 0.18f))
-            val wave = Path().apply {
-                moveTo(-w * 0.1f, 0.9f * h)
-                cubicTo(x, -h, w - x, h * 1.75f, w * 1.1f, 0.05f * h)
+            drawCircle(colors.primary.copy(alpha = 0.68f), h * 0.67f, Offset(w * 0.15f, h * 0.89f))
+            drawCircle(colors.tertiary.copy(alpha = 0.60f), h * 0.62f, Offset(w * 0.90f, h * 0.08f))
+            repeat(5) { index ->
+                val shift = (index - 2) * 7.dp.toPx()
+                val wave = Path().apply {
+                    moveTo(-w * 0.1f, 0.76f * h + shift)
+                    cubicTo(w * 0.24f, -h * 0.63f + shift, w * 0.77f, h * 1.65f + shift, w * 1.1f, h * 0.21f + shift)
+                }
+                drawPath(wave, colors.surface.copy(alpha = if (index == 2) 0.94f else 0.60f),
+                    style = Stroke(width = (if (index == 2) 3.dp else 1.dp).toPx()))
             }
-            drawPath(wave, colors.surface.copy(alpha = 0.8f), style = Stroke(width = 3.dp.toPx()))
         }
+        val offset = (position - 0.5f) * travel
+        var pane by remember { mutableStateOf(IntSize.Zero) }
+        val localFinger = if (press > 0f) {
+            finger - Offset((panel.width - pane.width) / 2f + offset, (panel.height - pane.height) / 2f)
+        } else Offset.Unspecified
         Column(
-            Modifier.fillMaxWidth(0.80f).wuyuGlass(backdrop = backdrop, overContent = true)
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth(0.62f).padding(vertical = 22.dp)
+                .absoluteOffset { IntOffset(offset.roundToInt(), 0) }
+                .graphicsLayer {
+                    scaleX = 1f + press * 0.04f
+                    scaleY = 1f - press * 0.04f
+                }
+                .onSizeChanged { pane = it }
+                .wuyuGlass(backdrop = backdrop, overContent = true, interaction = localFinger, pressed = press)
+                .padding(horizontal = 12.dp, vertical = 21.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(if (backdrop == null) "轻量半透明" else WuyuVisualPreferences.glassMaterial.title + " · 液态玻璃",
-                color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
-            Text("左右滑动，查看背景变化", color = colors.onSurfaceVariant,
+            Text(material, textAlign = TextAlign.Center, color = colors.onSurface,
+                style = MaterialTheme.typography.titleMedium)
+            Text("左右拖动对比背景", textAlign = TextAlign.Center, color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
         }
     }

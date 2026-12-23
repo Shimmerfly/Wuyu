@@ -26,6 +26,7 @@ fun BackdropEffectScope.lens(
     refractionAmount: Float,
     depthEffect: Boolean = false,
     chromaticAberration: Float = 0f,
+    rimOnly: Boolean = false,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
@@ -63,6 +64,7 @@ fun BackdropEffectScope.lens(
         setFloatUniform("cornerRadii", scaledRadii)
         setFloatUniform("refractionHeight", scaledRefractionHeight)
         setFloatUniform("refractionAmount", -scaledRefractionAmount)
+        setFloatUniform("rimOnly", if (rimOnly) 1f else 0f)
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
         if (dispersionEnabled) {
             setFloatUniform("chromaticAberration", chromaticAberration)
@@ -108,11 +110,11 @@ float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
 float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
     if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
-        return sign(coord) * normalize(max(cornerCoord, 0.0));
-    } else {
-        float gradX = step(cornerCoord.y, cornerCoord.x);
-        return sign(coord) * float2(gradX, 1.0 - gradX);
+        float2 outside = max(cornerCoord, 0.0);
+        if (length(outside) > 0.0001) return sign(coord) * normalize(outside);
     }
+    float gradX = step(cornerCoord.y, cornerCoord.x);
+    return sign(coord) * float2(gradX, 1.0 - gradX);
 }
 """
 private const val ROUNDED_RECT_REFRACTION_SHADER = """
@@ -124,6 +126,7 @@ uniform float4 cornerRadii;
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
+uniform float rimOnly;
 
 $ROUNDED_RECT_SDF
 
@@ -134,20 +137,23 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = radiusAt(coord, cornerRadii);
+    float radius = radiusAt(centeredCoord, cornerRadii);
 
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return rimOnly > 0.5 ? half4(0.0) : content.eval(coord);
     }
     sd = min(sd, 0.0);
+    // Premultiplied coverage lets the frosted pass show through at the inner seam.
+    float coverage = rimOnly > 0.5 ? 1.0 - smoothstep(0.0, refractionHeight, -sd) : 1.0;
 
     float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    float2 normal = gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * centeredCoord / max(length(centeredCoord), 0.001);
+    float2 grad = normal / max(length(normal), 0.001);
 
     float2 refractedCoord = coord + d * grad;
-    return content.eval(refractedCoord);
+    return content.eval(refractedCoord) * half(coverage);
 }
 """
 private const val ROUNDED_RECT_REFRACTION_WITH_DISPERSION_SHADER = """
@@ -159,6 +165,7 @@ uniform float4 cornerRadii;
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
+uniform float rimOnly;
 uniform float chromaticAberration;
 
 $ROUNDED_RECT_SDF
@@ -170,17 +177,20 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = radiusAt(coord, cornerRadii);
+    float radius = radiusAt(centeredCoord, cornerRadii);
 
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return rimOnly > 0.5 ? half4(0.0) : content.eval(coord);
     }
     sd = min(sd, 0.0);
+    // Premultiplied coverage lets the frosted pass show through at the inner seam.
+    float coverage = rimOnly > 0.5 ? 1.0 - smoothstep(0.0, refractionHeight, -sd) : 1.0;
 
     float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    float2 normal = gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * centeredCoord / max(length(centeredCoord), 0.001);
+    float2 grad = normal / max(length(normal), 0.001);
 
     float2 refractedCoord = coord + d * grad;
     float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
@@ -220,6 +230,6 @@ half4 main(float2 coord) {
     color.b += purple.b / 3.0;
     color.a += purple.a / 7.0;
 
-    return color;
+    return color * half(coverage);
 }
 """

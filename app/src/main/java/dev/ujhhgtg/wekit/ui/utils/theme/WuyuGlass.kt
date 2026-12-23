@@ -14,6 +14,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -50,7 +61,7 @@ val LocalWuyuGlass = staticCompositionLocalOf<Backdrop?> { null }
 fun WuyuGlassScene(modifier: Modifier = Modifier.fillMaxSize(), floating: Boolean = false, content: @Composable () -> Unit) {
     val palette = MaterialTheme.colorScheme
     val dark = palette.background.luminance() < 0.5f
-    val backdrop = if (!Visuals.economy && isRenderEffectSupported()) rememberLayerBackdrop() else null
+    val backdrop = if (!Visuals.economy && LocalView.current.isHardwareAccelerated && isRenderEffectSupported()) rememberLayerBackdrop() else null
     val motion = if (Visuals.economy) 0f else Visuals[GlassControl.MOTION] / 100f
     val distance = remember { mutableFloatStateOf(0f) }
     val parallax = remember(motion) {
@@ -65,7 +76,7 @@ fun WuyuGlassScene(modifier: Modifier = Modifier.fillMaxSize(), floating: Boolea
     Box(modifier.clip(backdropShape).nestedScroll(parallax)) {
         Canvas(Modifier.matchParentSize().m3BackdropLayer(backdrop)) {
             if (!floating) drawRect(Brush.verticalGradient(listOf(palette.surfaceContainerLow, palette.background)))
-            else drawRect(palette.surface.copy(alpha = if (backdrop == null) 0.95f else 0.78f))
+            else drawRect(palette.surface.copy(alpha = if (backdrop == null) 0.96f else 0.62f))
             val drift = sin(distance.floatValue / 340.dp.toPx()) * motion * size.width * 0.25f
             fun bloom(x: Float, y: Float, radius: Float, color: Color, strength: Float) {
                 val center = Offset(size.width * x, size.height * y + drift * (x - 0.5f) * 2f)
@@ -73,28 +84,33 @@ fun WuyuGlassScene(modifier: Modifier = Modifier.fillMaxSize(), floating: Boolea
                 drawCircle(Brush.radialGradient(listOf(color.copy(alpha = strength),
                     color.copy(alpha = 0f)), center, r), r, center)
             }
-            val intensity = if (dark) 0.22f else 0.28f
-            bloom(0.02f, 0.12f, 0.76f, palette.primary, intensity)
-            bloom(0.96f, 0.42f, 0.60f, palette.tertiary, intensity)
-            bloom(0.16f, 0.78f, 0.61f, palette.secondary, intensity * 0.8f)
-            bloom(0.82f, 1.03f, 0.55f, palette.primary, intensity * 0.7f)
-            // Curved boundaries give the lens something to refract even on a short page.
-            // Never capture the glass panel itself in the underlying layer.
-            if (backdrop != null && !floating) {
-                repeat(3) { i ->
-                    val w = size.width
-                    val y = size.height * (0.12f + i * 0.36f) + drift * (if (i == 1) -0.52f else 0.75f)
-                    val bend = w * (if (i == 1) -0.36f else 0.36f)
-                    val arc = Path().apply {
-                        moveTo(-0.1f * w, y + bend * 0.48f)
-                        cubicTo(0.36f * w, y + bend, 0.62f * w, y - bend, 1.1f * w, y)
+            // A cool and warm ribbon share one continuous plane, not a separate
+            // gradient on each row. Fine ridges remain visible outside the glass.
+            val intensity = if (dark) 0.38f else 0.41f
+            bloom(0.06f, 0.17f, 0.88f, palette.primary, intensity)
+            bloom(0.96f, 0.55f, 0.74f, palette.tertiary, intensity)
+            bloom(0.18f, 0.94f, 0.71f, palette.secondary, intensity * 0.82f)
+            if (backdrop != null) {
+                val w = size.width
+                val h = size.height
+                repeat(if (floating) 1 else 2) { i ->
+                    val y = h * (if (floating) 0.48f else 0.23f + 0.54f * i) + drift * (if (i == 0) 1f else -0.7f)
+                    val ink = if (i == 0) palette.primary else palette.tertiary
+                    val turn = if (i == 0) 1f else -1f
+                    val band = Brush.horizontalGradient(listOf(
+                        ink.copy(alpha = 0.22f), palette.tertiary.copy(alpha = 0.07f), ink.copy(alpha = 0.32f)
+                    ))
+                    repeat(5) { line ->
+                        val baseline = y + (line - 2) * 9.dp.toPx()
+                        val path = Path().apply {
+                            moveTo(-0.12f * w, baseline + w * turn * 0.21f)
+                            cubicTo(w * 0.36f, baseline - w * turn * 0.55f,
+                                w * 0.54f, baseline + w * turn * 0.61f, w * 1.12f, baseline - w * turn * 0.26f)
+                        }
+                        if (line == 2) drawPath(path, band, style = Stroke(width = w * 0.19f))
+                        drawPath(path, Color.White.copy(alpha = if (dark) 0.13f else 0.50f),
+                            style = Stroke(width = if (line == 2) 2.dp.toPx() else 0.85.dp.toPx()))
                     }
-                    val hue = if (i == 1) palette.tertiary else palette.primary
-                    drawPath(arc, Brush.horizontalGradient(listOf(Color.Transparent,
-                        hue.copy(alpha = if (dark) 0.15f else 0.19f), Color.Transparent)),
-                        style = Stroke(width = w * 0.16f))
-                    drawPath(arc, Color.White.copy(alpha = if (dark) 0.09f else 0.42f),
-                        style = Stroke(width = 1.2.dp.toPx()))
                 }
             }
         }
@@ -107,53 +123,54 @@ fun Modifier.wuyuGlass(
     shape: Shape = RoundedCornerShape(Visuals[GlassControl.RADIUS].dp),
     backdrop: Backdrop? = LocalWuyuGlass.current,
     overContent: Boolean = false,
+    interaction: Offset = Offset.Unspecified,
+    pressed: Float = 0f,
 ): Modifier {
     val palette = MaterialTheme.colorScheme
     val dark = palette.background.luminance() < 0.5f
     val light = Visuals[GlassControl.LIGHT] / 100f
     val radius = Visuals[GlassControl.BLUR]
     val lensSize = Visuals[GlassControl.LENS]
-    val refract = !Visuals.economy && backdrop != null && isRenderEffectSupported()
+    val fx = !Visuals.economy && backdrop != null && LocalView.current.isHardwareAccelerated && isRenderEffectSupported()
+    val refract = fx && lensSize > 0 && isRuntimeShaderSupported()
+    val pressure = pressed.coerceIn(0f, 1f)
     val alpha = 1f - Visuals[GlassControl.TRANSPARENCY] / 100f
-    // Keep message text from showing through labels when hardware blur is unavailable.
     val opacity = when {
-        overContent && (!refract || radius < 4) -> maxOf(alpha, 0.88f)
-        overContent -> maxOf(alpha, if (dark) 0.54f else 0.38f)
-        !refract -> maxOf(alpha, if (dark) 0.78f else 0.65f)
-        else -> alpha + if (dark) 0.08f else 0f
+        overContent && (!fx || radius < 4) -> maxOf(alpha, 0.89f)
+        !fx -> maxOf(alpha, if (dark) 0.80f else 0.70f)
+        overContent -> maxOf(alpha, if (dark) 0.48f else 0.36f)
+        else -> alpha + if (dark) 0.06f else 0f
     }
     val tint = (if (dark) palette.surface else Color.White).copy(alpha = opacity.coerceIn(0f, 1f))
     val rim = Brush.linearGradient(listOf(
-        Color.White.copy(alpha = light * if (dark) 0.58f else 1f),
-        palette.outlineVariant.copy(alpha = light * 0.13f),
-        Color.White.copy(alpha = light * if (dark) 0.24f else 0.78f),
+        Color.White.copy(alpha = light * if (dark) 0.52f else 0.98f),
+        palette.outlineVariant.copy(alpha = light * 0.11f),
+        Color.White.copy(alpha = light * if (dark) 0.23f else 0.73f),
     ))
     val base = shadow(if (Visuals.economy) 0.dp else Visuals[GlassControl.SHADOW].dp, shape,
         clip = false, ambientColor = palette.primary.copy(alpha = 0.14f),
         spotColor = Color.Black.copy(alpha = 0.13f))
-    val layer = if (!refract) base.background(tint, shape)
-    else base.drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
+    // Both passes sample the same earlier layer. Never blur the labels, or feed
+    // the blurred centre back into the lens (which erases the refracted contour).
+    val frosted = if (!fx) base else base.drawBackdrop(
+        backdrop = backdrop, shape = { shape },
         effects = {
             if (radius > 0) {
                 vibrancy()
                 blur(radius.dp.toPx(), radius.dp.toPx())
             }
-            if (lensSize > 0) lens(
-                refractionHeight = (lensSize + 3).dp.toPx(),
-                refractionAmount = lensSize.dp.toPx() * 0.75f,
-                depthEffect = true,
-                chromaticAberration = light * 0.10f,
-            )
         },
-        onDrawSurface = {
-            drawRect(tint)
-            drawRect(Brush.verticalGradient(listOf(
-                Color.White.copy(alpha = light * if (dark) 0.12f else 0.31f),
-                Color.Transparent,
-                Color.White.copy(alpha = light * 0.055f),
-            )))
+    )
+    val layer = if (!refract) frosted else frosted.drawBackdrop(
+        backdrop = backdrop, shape = { shape },
+        effects = {
+            lens(
+                refractionHeight = ((lensSize + 3).dp.toPx() * (1f + 0.18f * pressure))
+                    .coerceAtMost(size.minDimension * 0.44f),
+                refractionAmount = (lensSize.dp.toPx() * (0.92f + 0.38f * pressure))
+                    .coerceAtMost(size.minDimension * 0.32f),
+                depthEffect = true, chromaticAberration = light * 0.075f, rimOnly = true,
+            )
         },
     )
     val edge = if (refract && lensSize > 0 && light > 0f) {
@@ -162,5 +179,43 @@ fun Modifier.wuyuGlass(
                 color = Color.White.copy(alpha = light * if (dark) 0.19f else 0.48f))
         }
     } else Modifier
-    return layer.then(edge).border(1.dp, rim, shape).clip(shape)
+    return layer.clip(shape).drawWithCache {
+        val sheen = Brush.verticalGradient(listOf(
+            Color.White.copy(alpha = light * if (dark) 0.11f else 0.23f),
+            Color.Transparent, Color.White.copy(alpha = light * 0.05f),
+        ))
+        val glint = if (pressure > 0f && light > 0f && !Visuals.economy) Brush.radialGradient(
+            listOf(Color.White.copy(alpha = light * 0.39f * pressure), Color.Transparent),
+            center = if (interaction.isSpecified) interaction else Offset(size.width / 2, size.height / 2),
+            radius = size.minDimension.coerceIn(42.dp.toPx(), 124.dp.toPx()),
+        ) else null
+        onDrawBehind {
+            drawRect(tint)
+            drawRect(sheen)
+            if (glint != null) drawRect(glint)
+        }
+    }.then(edge).border(0.8.dp, rim, shape)
+}
+
+/** Observes, but never consumes, input intended for child rows, sliders or scroll. */
+@Composable
+fun Modifier.touchGlass(shape: Shape = RoundedCornerShape(Visuals[GlassControl.RADIUS].dp)): Modifier {
+    val motion = if (Visuals.economy) 0f else Visuals[GlassControl.MOTION] / 100f
+    if (motion == 0f) return wuyuGlass(shape)
+    var down by remember { mutableStateOf(false) }
+    var focus by remember { mutableStateOf(Offset.Unspecified) }
+    val glow by animateFloatAsState(if (down) motion else 0f,
+        spring(stiffness = 540f, dampingRatio = 0.82f), label = "panelLight")
+    return pointerInput(Unit) {
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed }
+                    down = change != null && change.position.x in 0f..size.width.toFloat() &&
+                        change.position.y in 0f..size.height.toFloat()
+                    if (down && change != null) focus = change.position
+                }
+            }
+        } finally { down = false }
+    }.wuyuGlass(shape, interaction = focus, pressed = glow)
 }

@@ -3,8 +3,8 @@ package dev.ujhhgtg.wekit.activity.settings.wuyu
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.LazyColumn
+import dev.ujhhgtg.wekit.ui.content.m3.GlassScrollScaffold
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,8 +51,8 @@ fun WuyuManagementScreen(activity: ComponentActivity, onBack: () -> Unit) {
     val backupStatus by SettingsConfigActions.status.collectAsState()
     val operationBusy = busy || backupStatus.busy
 
-    WuyuPage("配置与管理", onBack) {
-        LazyColumn {
+    GlassScrollScaffold("配置与管理", onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
             item { WuyuSectionHeader("界面") }
             item {
                 WuyuRow("语言", stringResource(WeKitLocaleController.selection.labelRes),
@@ -62,7 +62,7 @@ fun WuyuManagementScreen(activity: ComponentActivity, onBack: () -> Unit) {
             item { WuyuRow("模块自检", "查看当前功能状态、缺失解析项和版本可选项", onClick = { showWuyuDiagnostics(activity) }) }
             item {
                 WuyuRow("安全模式", "下次启动仅加载内部服务；关闭后重启恢复功能", trailing = {
-                    Switch(safeMode, onCheckedChange = { value ->
+                    GlassSwitch(safeMode, onCheckedChange = { value ->
                         fun apply() {
                             SafeMode.setEnabled(value)
                             safeMode = SafeMode.isEnabled
@@ -73,13 +73,13 @@ fun WuyuManagementScreen(activity: ComponentActivity, onBack: () -> Unit) {
                 })
             }
             item { WuyuRow("常规运行日志", "记录信息与调试日志；关闭后仍保留本地警告和错误。\n${WuyuReleaseStatus.IDENTIFICATION}", trailing = {
-                Switch(routineLogs, onCheckedChange = {
+                GlassSwitch(routineLogs, onCheckedChange = {
                     routineLogs = it; Preferences.routineLogs = it
                     WeLogger.routineLogsEnabled = it || verboseLogs
                 })
             }) }
             item { WuyuRow("详细诊断日志", "临时排查故障时启用，同时开启常规日志", trailing = {
-                Switch(verboseLogs, onCheckedChange = {
+                GlassSwitch(verboseLogs, onCheckedChange = {
                     verboseLogs = it; Preferences.verboseLog = it
                     WeLogger.routineLogsEnabled = it || routineLogs
                 })
@@ -161,15 +161,15 @@ private fun WuyuPreferenceSwitch(title: String, description: String, key: String
         KvStore.putBool(key, !checked)
         checked = !checked
     }, trailing = {
-        Switch(checked, onCheckedChange = { value -> KvStore.putBool(key, value); checked = value })
+        GlassSwitch(checked, onCheckedChange = { value -> KvStore.putBool(key, value); checked = value })
     })
 }
 
 @Composable
 fun WuyuStatusScreen(activity: ComponentActivity, onBack: () -> Unit, onLicense: () -> Unit, onUpdates: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
-    WuyuPage("状态与关于", onBack) {
-        LazyColumn {
+    GlassScrollScaffold("状态与关于", onBack) { insets, list, _ ->
+        LazyColumn(list, contentPadding = insets) {
             item { WuyuDescription("遥遥领先 ${BuildConfig.VERSION_NAME}", WuyuAnnouncement.CONTENT) }
             item { WuyuSectionHeader("遗留待验收项目") }
             item { WuyuDescription("发布状态", WuyuReleaseStatus.SUMMARY) }
