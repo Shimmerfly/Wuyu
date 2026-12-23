@@ -14,9 +14,9 @@ enum class WuyuHomeLayout(val title: String) {
 }
 
 enum class WuyuGlassMaterial(val title: String, val blurRadius: Float, val refraction: Float, val tintAlpha: Float) {
-    SOFT("轻柔", 23f, 3f, 0.42f),
-    BALANCED("平衡", 17f, 6f, 0.29f),
-    CRYSTAL("通透", 11f, 9f, 0.18f),
+    SOFT("轻柔", 21f, 5f, 0.34f),
+    BALANCED("平衡", 13f, 8f, 0.22f),
+    CRYSTAL("通透", 7f, 12f, 0.12f),
 }
 
 enum class GlassControl(val title: String, val min: Int, val max: Int, val unit: String) {
@@ -26,7 +26,8 @@ enum class GlassControl(val title: String, val min: Int, val max: Int, val unit:
     LIGHT("边缘高光", 0, 100, "%"),
     SHADOW("悬浮阴影", 0, 12, " dp"),
     RADIUS("卡片圆角", 8, 36, " dp"),
-    MOTION("按压与滚动动效", 0, 100, "%");
+    MOTION("液态形变与视差", 0, 100, "%"),
+    SPEED("回弹速度", 50, 150, "%");
 
     val key get() = "wuyu_glass_$name"
 
@@ -34,10 +35,11 @@ enum class GlassControl(val title: String, val min: Int, val max: Int, val unit:
         TRANSPARENCY -> 100 - (material.tintAlpha * 100).toInt()
         BLUR -> material.blurRadius.toInt()
         LENS -> material.refraction.toInt()
-        LIGHT -> 70
+        LIGHT -> 78
         SHADOW -> 4
-        RADIUS -> 24
-        MOTION -> 65
+        RADIUS -> 28
+        MOTION -> 75
+        SPEED -> 100
     }
 }
 
@@ -64,6 +66,20 @@ object WuyuVisualPreferences {
         private set
 
     operator fun get(control: GlassControl): Int = controls.getValue(control).value
+
+    // A spring's natural frequency is proportional to the square root of its stiffness.
+    fun stiffness(base: Float): Float {
+        val speed = this[GlassControl.SPEED] / 100f
+        return base * speed * speed
+    }
+
+    var lake by mutableStateOf(KvStore.getBoolOrDef("wuyu_glass_lake", true))
+        private set
+
+    fun updateLake(value: Boolean) {
+        lake = value
+        KvStore.putBool("wuyu_glass_lake", value)
+    }
 
     fun adjust(control: GlassControl, value: Int) {
         val state = controls.getValue(control)

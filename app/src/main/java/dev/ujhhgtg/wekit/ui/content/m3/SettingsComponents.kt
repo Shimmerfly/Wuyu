@@ -104,6 +104,7 @@ fun GlassScrollScaffold(
     onBack: (() -> Unit)?,
     toolbarActions: @Composable () -> Unit = {},
     captureList: Boolean = true,
+    inlineHeading: Boolean = false,
     content: @Composable (PaddingValues, Modifier, Backdrop?) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -112,10 +113,10 @@ fun GlassScrollScaffold(
         val feed = if (captureList && scene != null) rememberLayerBackdrop() else null
         val glass = if (scene != null && feed != null) rememberCombinedBackdrop(scene, feed) else scene
         Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = if (inlineHeading) Modifier.fillMaxSize() else Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = Color.Transparent,
             topBar = {
-                ExpressiveCollapsingTopAppBar(
+                if (!inlineHeading) ExpressiveCollapsingTopAppBar(
                     title = title,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         .wuyuGlass(RoundedCornerShape(26.dp), glass, overContent = captureList),

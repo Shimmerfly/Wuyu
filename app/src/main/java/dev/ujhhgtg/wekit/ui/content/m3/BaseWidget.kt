@@ -2,6 +2,7 @@
 // Copyright (C) 2023-2026 iamr0s, InstallerX Revived contributors
 package dev.ujhhgtg.wekit.ui.content.m3
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -143,7 +144,7 @@ fun BaseWidget(
     val finalDescriptionColor = when {
         isError -> MaterialTheme.colorScheme.error
         descriptionColor != null -> descriptionColor
-        else -> baseContentColor.copy(alpha = 0.7f)
+        else -> baseContentColor.copy(alpha = if (glass) 0.86f else 0.7f)
     }
 
     /*
@@ -188,7 +189,10 @@ fun BaseWidget(
             {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .then(if (glass && icon != null) Modifier
+                            .size(35.dp)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
+                            .padding(7.dp) else Modifier.size(24.dp))
                         .alpha(alpha),
                     contentAlignment = Alignment.Center
                 ) {

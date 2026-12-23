@@ -24,8 +24,12 @@ fun BaseItemContainer(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (LocalWuyuGlass.current != null) Modifier.wuyuGlass(baseShape)
-                else Modifier.clip(baseShape).background(backgroundColor)),
+            .then(when {
+                // The surrounding group already owns one continuous sampled surface.
+                LocalGlassGroup.current -> Modifier
+                LocalWuyuGlass.current != null -> Modifier.wuyuGlass(baseShape)
+                else -> Modifier.clip(baseShape).background(backgroundColor)
+            }),
     ) {
         content()
     }

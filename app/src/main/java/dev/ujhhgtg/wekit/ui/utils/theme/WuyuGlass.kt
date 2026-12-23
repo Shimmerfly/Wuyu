@@ -1,5 +1,13 @@
 package dev.ujhhgtg.wekit.ui.utils.theme
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import dev.ujhhgtg.wekit.R
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +64,20 @@ import kotlin.math.sin
 val LocalGlassScene = compositionLocalOf { false }
 val LocalWuyuGlass = staticCompositionLocalOf<Backdrop?> { null }
 
+// One decoded, density-independent image per scene. The preview reuses it; it never
+// takes a screenshot of the host, and no view is drawn into a software canvas.
+val LocalLake = staticCompositionLocalOf<ImageBitmap?> { null }
+
+fun DrawScope.drawLake(bitmap: ImageBitmap, drift: Float = 0f, focus: Float = 0.23f) {
+    val pad = 20.dp.toPx()
+    val scale = maxOf(size.width / bitmap.width, (size.height + 2 * pad) / bitmap.height)
+    val width = (bitmap.width * scale).roundToInt()
+    val height = (bitmap.height * scale).roundToInt()
+    val left = (size.width - width) * 0.5f
+    val top = -pad - (height - size.height - 2 * pad) * focus + drift.coerceIn(-pad, pad)
+    drawImage(bitmap, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()), dstSize = IntSize(width, height))
+}
+
 /** The ambient plane never records its own cards. Only scrolling invalidates its parallax. */
 @Composable
 fun WuyuGlassScene(modifier: Modifier = Modifier.fillMaxSize(), floating: Boolean = false, content: @Composable () -> Unit) {
@@ -72,9 +94,20 @@ fun WuyuGlassScene(modifier: Modifier = Modifier.fillMaxSize(), floating: Boolea
             }
         }
     }
+    val lake = if (Visuals.lake && !floating) {
+        ImageBitmap.imageResource(if (dark) R.drawable.wuyu_lake_night else R.drawable.wuyu_lake_day)
+    } else null
     val backdropShape = RoundedCornerShape(if (floating) 30.dp else 0.dp)
     Box(modifier.clip(backdropShape).nestedScroll(parallax)) {
         Canvas(Modifier.matchParentSize().m3BackdropLayer(backdrop)) {
+            if (lake != null) {
+                drawLake(lake, sin(distance.floatValue / 300.dp.toPx()) * 20.dp.toPx() * motion)
+                // A little lift in the tree line keeps dark foreground text legible in daylight.
+                if (!dark) drawRect(Brush.verticalGradient(listOf(
+                    Color.Transparent, Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.27f)
+                )))
+                return@Canvas
+            }
             if (!floating) drawRect(Brush.verticalGradient(listOf(palette.surfaceContainerLow, palette.background)))
             else drawRect(palette.surface.copy(alpha = if (backdrop == null) 0.96f else 0.62f))
             val drift = sin(distance.floatValue / 340.dp.toPx()) * motion * size.width * 0.25f
@@ -114,7 +147,7 @@ fun WuyuGlassScene(modifier: Modifier = Modifier.fillMaxSize(), floating: Boolea
                 }
             }
         }
-        CompositionLocalProvider(LocalGlassScene provides true, LocalWuyuGlass provides backdrop, content = content)
+        CompositionLocalProvider(LocalGlassScene provides true, LocalLake provides lake, LocalWuyuGlass provides backdrop, content = content)
     }
 }
 
@@ -125,6 +158,7 @@ fun Modifier.wuyuGlass(
     overContent: Boolean = false,
     interaction: Offset = Offset.Unspecified,
     pressed: Float = 0f,
+    ink: Boolean = false,
 ): Modifier {
     val palette = MaterialTheme.colorScheme
     val dark = palette.background.luminance() < 0.5f
@@ -135,13 +169,24 @@ fun Modifier.wuyuGlass(
     val refract = fx && lensSize > 0 && isRuntimeShaderSupported()
     val pressure = pressed.coerceIn(0f, 1f)
     val alpha = 1f - Visuals[GlassControl.TRANSPARENCY] / 100f
+    // Give scrolling text extra separation only when the sampling plane cannot
+    // obscure it. A scenic background is not another list of text.
+    val scenic = LocalLake.current != null
     val opacity = when {
-        overContent && (!fx || radius < 4) -> maxOf(alpha, 0.89f)
-        !fx -> maxOf(alpha, if (dark) 0.80f else 0.70f)
-        overContent -> maxOf(alpha, if (dark) 0.48f else 0.36f)
+        ink -> (0.17f + alpha * 0.59f).coerceAtMost(0.75f)
+        overContent && (!fx || radius < 4) -> maxOf(alpha, 0.82f)
+        !fx -> maxOf(alpha, if (dark) 0.68f else 0.60f)
+        overContent -> 0.32f + alpha * 0.58f
+        scenic -> (if (dark) 0.24f else 0.22f) + alpha * 0.79f
         else -> alpha + if (dark) 0.06f else 0f
     }
-    val tint = (if (dark) palette.surface else Color.White).copy(alpha = opacity.coerceIn(0f, 1f))
+    val tint = when {
+        ink -> Color(0xff003449)
+        scenic && dark -> Color(0xff071f37)
+        scenic -> Color(0xfff3ffff)
+        dark -> palette.surface
+        else -> Color.White
+    }.copy(alpha = opacity.coerceIn(0f, 1f))
     val rim = Brush.linearGradient(listOf(
         Color.White.copy(alpha = light * if (dark) 0.52f else 0.98f),
         palette.outlineVariant.copy(alpha = light * 0.11f),
@@ -181,7 +226,7 @@ fun Modifier.wuyuGlass(
     } else Modifier
     return layer.clip(shape).drawWithCache {
         val sheen = Brush.verticalGradient(listOf(
-            Color.White.copy(alpha = light * if (dark) 0.11f else 0.23f),
+            Color.White.copy(alpha = light * if (dark || ink) 0.08f else 0.15f),
             Color.Transparent, Color.White.copy(alpha = light * 0.05f),
         ))
         val glint = if (pressure > 0f && light > 0f && !Visuals.economy) Brush.radialGradient(
@@ -199,13 +244,16 @@ fun Modifier.wuyuGlass(
 
 /** Observes, but never consumes, input intended for child rows, sliders or scroll. */
 @Composable
-fun Modifier.touchGlass(shape: Shape = RoundedCornerShape(Visuals[GlassControl.RADIUS].dp)): Modifier {
+fun Modifier.touchGlass(
+    shape: Shape = RoundedCornerShape(Visuals[GlassControl.RADIUS].dp),
+    ink: Boolean = false,
+): Modifier {
     val motion = if (Visuals.economy) 0f else Visuals[GlassControl.MOTION] / 100f
-    if (motion == 0f) return wuyuGlass(shape)
+    if (motion == 0f) return wuyuGlass(shape, ink = ink)
     var down by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf(Offset.Unspecified) }
     val glow by animateFloatAsState(if (down) motion else 0f,
-        spring(stiffness = 540f, dampingRatio = 0.82f), label = "panelLight")
+        spring(stiffness = Visuals.stiffness(490f), dampingRatio = 0.63f), label = "panelLight")
     return pointerInput(Unit) {
         try {
             awaitPointerEventScope {
@@ -217,5 +265,10 @@ fun Modifier.touchGlass(shape: Shape = RoundedCornerShape(Visuals[GlassControl.R
                 }
             }
         } finally { down = false }
-    }.wuyuGlass(shape, interaction = focus, pressed = glow)
+    }.graphicsLayer {
+        // Never scale a tall lazy group away from its touch target.
+        val amount = glow * (120.dp.toPx() / size.height.coerceAtLeast(1f)).coerceAtMost(1f)
+        scaleX = 1f - amount * 0.017f
+        scaleY = 1f - amount * 0.038f
+    }.wuyuGlass(shape, interaction = focus, pressed = glow.coerceIn(0f, 1f), ink = ink)
 }

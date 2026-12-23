@@ -49,7 +49,7 @@ fun liquidPressAmount(active: Boolean): Float {
     val motion = if (WuyuVisualPreferences.economy) 0f else WuyuVisualPreferences[GlassControl.MOTION] / 100f
     val amount by animateFloatAsState(
         targetValue = if (active) motion else 0f,
-        animationSpec = if (motion == 0f) snap() else spring(dampingRatio = 0.65f, stiffness = 520f),
+        animationSpec = if (motion == 0f) snap() else spring(dampingRatio = 0.65f, stiffness = WuyuVisualPreferences.stiffness(520f)),
         label = "liquidControlPress",
     )
     return amount.coerceIn(0f, 1f)
@@ -108,7 +108,7 @@ fun LiquidSwitch(
     val motion = !WuyuVisualPreferences.economy && WuyuVisualPreferences[GlassControl.MOTION] > 0
     val animated by animateFloatAsState(
         targetValue = drag ?: endpoint,
-        animationSpec = if (motion && drag == null) spring(dampingRatio = 0.68f, stiffness = 510f) else snap(),
+        animationSpec = if (motion && drag == null) spring(dampingRatio = 0.68f, stiffness = WuyuVisualPreferences.stiffness(510f)) else snap(),
         label = "liquidTogglePosition",
     )
     val position = drag ?: animated

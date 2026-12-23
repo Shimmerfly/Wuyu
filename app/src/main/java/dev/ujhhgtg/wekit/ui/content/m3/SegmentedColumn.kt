@@ -3,6 +3,10 @@
 
 package dev.ujhhgtg.wekit.ui.content.m3
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalLake
 import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -182,10 +186,13 @@ fun SegmentedColumn(
 
     Column(modifier = modifier.padding(contentPadding)) {
         if (title.isNotEmpty()) {
+            val scenic = LocalLake.current != null
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                style = if (scenic) MaterialTheme.typography.titleMedium.copy(
+                    shadow = Shadow(Color(0xe5002236), Offset(0f, 1f), 7f)
+                ) else MaterialTheme.typography.titleSmall,
+                color = if (scenic) Color.White else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(titlePadding)
             )
         }
