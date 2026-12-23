@@ -1,5 +1,13 @@
 package dev.ujhhgtg.wekit.activity.settings.wuyu
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import dev.ujhhgtg.wekit.ui.utils.theme.drawLake
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalLake
+import dev.ujhhgtg.wekit.ui.utils.theme.touchGlass
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.foundation.background
@@ -79,42 +87,10 @@ import kotlin.math.roundToInt
 @Composable
 fun WuyuAppearanceScreen(onBack: () -> Unit) {
     var showSeedPicker by remember { mutableStateOf(false) }
-    val canBlur = LocalView.current.isHardwareAccelerated && isRenderEffectSupported()
+    val pinPreview = LocalConfiguration.current.screenHeightDp >= 540
     GlassScrollScaffold(title = "外观与配色", onBack = onBack) { insets, list, _ ->
         LazyColumn(list, contentPadding = insets) {
-            item { GlassPreview() }
-            item {
-                WuyuAppearanceChoice("玻璃预设", WuyuVisualPreferences.glassMaterial,
-                    WuyuGlassMaterial.entries, { it.title }, WuyuVisualPreferences::updateGlassMaterial,
-                    description = WuyuVisualPreferences.glassMaterial.title + " · 重新选择可恢复预设参数")
-            }
-            item {
-                SegmentedColumn(title = "材质微调") {
-                    item {
-                        SwitchWidget(title = "低性能模式", description = "关闭实时采样、折射与滚动视差",
-                            checked = WuyuVisualPreferences.economy,
-                            onCheckedChange = WuyuVisualPreferences::updateEconomy)
-                    }
-                    GlassControl.entries.forEach { control ->
-                        item(key = control.name) {
-                            BaseItemContainer {
-                                IntNumberPickerWidget(
-                                    title = control.title,
-                                    enabled = when (control) {
-                                        GlassControl.LENS -> !WuyuVisualPreferences.economy && canBlur && isRuntimeShaderSupported()
-                                        GlassControl.BLUR -> !WuyuVisualPreferences.economy && canBlur
-                                        GlassControl.MOTION, GlassControl.SHADOW -> !WuyuVisualPreferences.economy
-                                        else -> true
-                                    },
-                                    value = WuyuVisualPreferences[control],
-                                    startInt = control.min, endInt = control.max,
-                                    valueSuffix = control.unit,
-                                ) { WuyuVisualPreferences.adjust(control, it) }
-                            }
-                        }
-                    }
-                }
-            }
+            glassStudio(pinPreview)
             item { WuyuSectionHeader("界面") }
             item {
                 WuyuAppearanceChoice("首页布局", WuyuVisualPreferences.homeLayout, WuyuHomeLayout.entries,
@@ -299,8 +275,72 @@ private fun SeedSlider(label: String, value: Float, maximum: Float = 1f, onChang
     SettingSlider(state, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label })
 }
 
+fun LazyListScope.glassStudio(pinPreview: Boolean) {
+    if (pinPreview) stickyHeader(key = "materialPreview") { GlassPreview() }
+    else item(key = "materialPreview") { GlassPreview() }
+    item(key = "materialPresets") {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                .touchGlass(RoundedCornerShape(26.dp)).selectableGroup().padding(5.dp),
+        ) {
+            val colors = MaterialTheme.colorScheme
+            WuyuGlassMaterial.entries.forEach { preset ->
+                val selected = WuyuVisualPreferences.glassMaterial == preset
+                Text(
+                    preset.title,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+                        .background(if (selected) colors.primary else Color.Transparent)
+                        .selectable(selected, role = Role.RadioButton) { WuyuVisualPreferences.updateGlassMaterial(preset) }
+                        .padding(vertical = 12.dp),
+                    color = if (selected) colors.onPrimary else colors.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+    // Limit sampled panel height on high-density and large-font displays.
+    GlassControl.entries.chunked(4).forEachIndexed { index, controls ->
+        item(key = "materialSliders:" + controls.first().name) {
+            val canBlur = LocalView.current.isHardwareAccelerated && isRenderEffectSupported() && !WuyuVisualPreferences.economy
+            SegmentedColumn(title = if (index == 0) "材质微调" else "轮廓与动效") {
+                controls.forEach { control ->
+                    item(key = control.name) {
+                        BaseItemContainer {
+                            IntNumberPickerWidget(
+                                title = control.title,
+                                enabled = when (control) {
+                                    GlassControl.LENS -> canBlur && isRuntimeShaderSupported()
+                                    GlassControl.BLUR -> canBlur
+                                    GlassControl.MOTION, GlassControl.SHADOW -> !WuyuVisualPreferences.economy
+                                    GlassControl.SPEED -> !WuyuVisualPreferences.economy && WuyuVisualPreferences[GlassControl.MOTION] > 0
+                                    else -> true
+                                },
+                                value = WuyuVisualPreferences[control],
+                                startInt = control.min, endInt = control.max, valueSuffix = control.unit,
+                            ) { WuyuVisualPreferences.adjust(control, it) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    item(key = "materialOptions") {
+        SegmentedColumn {
+            item {
+                SwitchWidget(title = "山湖背景", description = "按日夜模式切换，关闭后使用主题柔光",
+                    checked = WuyuVisualPreferences.lake, onCheckedChange = WuyuVisualPreferences::updateLake)
+            }
+            item {
+                SwitchWidget(title = "低性能模式", description = "关闭实时采样、折射与滚动视差",
+                    checked = WuyuVisualPreferences.economy, onCheckedChange = WuyuVisualPreferences::updateEconomy)
+            }
+        }
+    }
+}
+
 @Composable
 fun GlassPreview() {
+    val lake = LocalLake.current
     val accelerated = LocalView.current.isHardwareAccelerated
     val backdrop = rememberMaterial3BlurBackdrop(accelerated && !WuyuVisualPreferences.economy)
     val blur = backdrop != null && WuyuVisualPreferences[GlassControl.BLUR] > 0
@@ -318,14 +358,14 @@ fun GlassPreview() {
     val source = remember { MutableInteractionSource() }
     val dragging by source.collectIsDraggedAsState()
     val press = liquidPressAmount(dragging)
-    val travel = panel.width * 0.30f
+    val travel = panel.width * 0.34f
     val drag = rememberDraggableState { distance ->
         position = (position + distance / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
         finger += Offset(distance, 0f)
     }
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            .heightIn(min = 168.dp).clip(RoundedCornerShape(28.dp))
+            .heightIn(min = 142.dp).clip(RoundedCornerShape(28.dp))
             .onSizeChanged { panel = it }
             .draggable(drag, Orientation.Horizontal, interactionSource = source, onDragStarted = { finger = it })
             .semantics {
@@ -339,6 +379,10 @@ fun GlassPreview() {
     ) {
         // A fixed, continuous pattern lets users compare an edge with the uncovered original.
         Canvas(Modifier.matchParentSize().m3BackdropLayer(backdrop)) {
+            if (lake != null) {
+                drawLake(lake, focus = 0.30f)
+                return@Canvas
+            }
             val w = size.width
             val h = size.height
             drawRect(Brush.linearGradient(listOf(colors.surfaceContainer, colors.tertiaryContainer)))
@@ -367,7 +411,7 @@ fun GlassPreview() {
                     scaleY = 1f - press * 0.04f
                 }
                 .onSizeChanged { pane = it }
-                .wuyuGlass(backdrop = backdrop, overContent = true, interaction = localFinger, pressed = press)
+                .wuyuGlass(backdrop = backdrop, interaction = localFinger, pressed = press)
                 .padding(horizontal = 12.dp, vertical = 21.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),

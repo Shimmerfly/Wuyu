@@ -1,5 +1,8 @@
 package dev.ujhhgtg.wekit.activity.settings.wuyu
 
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import dev.ujhhgtg.wekit.ui.utils.theme.LocalLake
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -83,6 +86,10 @@ fun WuyuPage(
 @Composable
 fun WuyuSectionHeader(title: String, detail: String? = null) {
     val colors = wuyuColors()
+    val scenic = LocalLake.current != null
+    val style = MaterialTheme.typography.titleMedium.copy(
+        shadow = if (scenic) Shadow(Color(0xe5002236), Offset(0f, 1f), 7f) else null
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -90,8 +97,8 @@ fun WuyuSectionHeader(title: String, detail: String? = null) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, modifier = Modifier.weight(1f), color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        if (detail != null) Text(detail, color = colors.secondary, fontSize = 12.sp)
+        Text(title, modifier = Modifier.weight(1f), style = style, color = if (scenic) Color.White else colors.accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (detail != null) Text(detail, style = style, color = if (scenic) Color.White else colors.secondary, fontSize = 12.sp)
     }
 }
 
@@ -115,7 +122,7 @@ fun WuyuRow(
     val motion = if (WuyuVisualPreferences.economy) 0f else WuyuVisualPreferences[GlassControl.MOTION] / 100f
     val scale by animateFloatAsState(
         if (pressed) 1f - 0.035f * motion else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f), label = "glassPress",
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = WuyuVisualPreferences.stiffness(480f)), label = "glassPress",
     )
     Row(
         modifier = Modifier
