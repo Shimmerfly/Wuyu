@@ -1,18 +1,12 @@
 package dev.ujhhgtg.wekit.features.items.shortcuts
 
 import android.app.Activity
-import android.text.TextUtils
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RelativeLayout
-import android.widget.TextView
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,18 +18,12 @@ import com.composables.icons.materialsymbols.outlined.Search
 import com.tencent.mm.pluginsdk.ui.chat.ChatFooter
 import com.tencent.mm.pluginsdk.ui.chat.ChattingUILayout
 import com.tencent.mm.ui.LauncherUI
-import com.tencent.mm.ui.chatting.view.MMChattingListView
-import dev.ujhhgtg.wekit.activity.settings.wuyu.WuyuVisualPreferences
 import dev.ujhhgtg.wekit.features.api.ui.WeCurrentConversationApi
-import dev.ujhhgtg.wekit.features.items.chat.FloatingChatHeader
-import dev.ujhhgtg.wekit.ui.content.rememberViewBackdrop
 import dev.ujhhgtg.wekit.ui.utils.LifecycleOwnerProvider
 import dev.ujhhgtg.wekit.ui.utils.allViews
 import dev.ujhhgtg.wekit.ui.utils.setLifecycleOwner
 import dev.ujhhgtg.wekit.ui.utils.theme.InjectedUiTheme
-import dev.ujhhgtg.wekit.ui.utils.theme.wuyuGlass
 import dev.ujhhgtg.wekit.utils.android.showToast
-import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
 import kotlin.math.roundToInt
 
 private const val HISTORY_PAGE = "com.tencent.mm.ui.chatting.search.multi.FTSChattingConvMultiTabUI"
@@ -55,7 +43,7 @@ private fun openHistory(activity: Activity, footer: ChatFooter) {
 private fun View.rule(rule: Int) =
     ((layoutParams as? RelativeLayout.LayoutParams)?.getRule(rule) ?: 0) != 0
 
-/** Preserve the host's own back, mute and menu controls. The title slot alone is constrained. */
+/** Add only a search action. The native or user-selected floating header owns all surfaces. */
 fun bindChatSearch(activity: Activity, root: ViewGroup, footer: ChatFooter): SearchBarBinding? {
     val layout = generateSequence(footer.parent) { it.parent }
         .filterIsInstance<ChattingUILayout>().firstOrNull() ?: return null
@@ -79,12 +67,11 @@ fun bindChatSearch(activity: Activity, root: ViewGroup, footer: ChatFooter): Sea
     fun dp(n: Int) = (density * n).roundToInt()
     val touch = dp(44)
     val menuEdge = slots.width - menu.left
-    val reserve = maxOf(menuEdge + touch + dp(4), children.filter {
-        it !== title && it !== menu && it.isShown && it.width < slots.width / 3
-    }.maxOfOrNull { it.right } ?: 0)
-    val available = slots.width - 2 * reserve
-    if (available < dp(60) || menu.width <= 0 || !menu.isShown) return null
-    val list = layout.allViews.firstOrNull { it is MMChattingListView && it.isShown }
+    if (menu.width <= 0 || !menu.isShown || menuEdge <= 0) return null
+    val start = children.filter { it !== title && it !== menu && it.isShown && it.right <= slots.width / 2 }
+        .maxOfOrNull { it.right } ?: 0
+    val end = menu.left - touch - dp(4)
+    if (end - start < dp(48)) return null
     val owner = LifecycleOwnerProvider.getOrCreate(activity)
     val search = ComposeView(activity).apply {
         setLifecycleOwner(owner)
@@ -97,43 +84,48 @@ fun bindChatSearch(activity: Activity, root: ViewGroup, footer: ChatFooter): Sea
             }
         }
     }
-    val plate = ComposeView(activity).apply {
-        setLifecycleOwner(owner)
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        setContent {
-            InjectedUiTheme {
-                val background = if (list != null && !WuyuVisualPreferences.economy && isRenderEffectSupported())
-                    rememberViewBackdrop(list, owner) else null
-                Box(Modifier.fillMaxSize().padding(horizontal = if (FloatingChatHeader.isActive) 0.dp else 8.dp,
-                    vertical = 2.dp).wuyuGlass(CircleShape, background, overContent = true))
-            }
-        }
-    }
-    val backgrounds = listOf(bar, toolbar, slots).associateWith { it.background }
-    val originalParams = title.layoutParams as RelativeLayout.LayoutParams
-    val compact = RelativeLayout.LayoutParams(originalParams).apply { width = available }
-    val labels = title.allViews.filterIsInstance<TextView>().associateWith { it.ellipsize }
     val width = slots.width
     val edge = menu.left
-    // Add the backdrop below the toolbar, never inside the list being sampled.
-    bar.addView(plate, 0, FrameLayout.LayoutParams(-1, toolbar.height, Gravity.CENTER_VERTICAL))
-    backgrounds.keys.forEach { it.background = null }
-    title.layoutParams = compact
-    labels.keys.forEach { it.ellipsize = TextUtils.TruncateAt.END }
+    val original = title.layoutParams as RelativeLayout.LayoutParams
+    val originalX = title.translationX
+    val available = end - start
+    // Never narrow both sides to mirror the menu. Short names keep their native
+    // position; long titles can use the whole space between back and search.
+    val limited = RelativeLayout.LayoutParams(original).apply {
+        this.width = available
+        leftMargin = 0
+        rightMargin = 0
+        marginStart = 0
+        marginEnd = 0
+    }
+    fun fitTitle() {
+        val left = title.left
+        val right = title.right
+        val dx = if (right > end) end - right else if (left < start) start - left else 0
+        title.translationX = if (dx == 0) originalX else dx.toFloat()
+    }
+    val reposition = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if (title.width > available && title.layoutParams === original) title.layoutParams = limited
+        fitTitle()
+    }
+    title.addOnLayoutChangeListener(reposition)
+    if (title.width > available) title.layoutParams = limited
+    fitTitle()
     slots.addView(search, RelativeLayout.LayoutParams(touch, touch).apply {
         addRule(RelativeLayout.ALIGN_PARENT_RIGHT)
         addRule(RelativeLayout.CENTER_VERTICAL)
         rightMargin = menuEdge
     })
     return object : SearchBarBinding {
-        override fun valid() = search.isAttachedToWindow && title.isAttachedToWindow && menu.isShown &&
-            slots.width == width && menu.left == edge && plate.isAttachedToWindow
+        override fun valid() = search.parent === slots && search.isAttachedToWindow &&
+            title.isAttachedToWindow && menu.isShown && slots.width == width && menu.left == edge &&
+            (title.layoutParams === original || title.layoutParams === limited)
+
         override fun dispose() {
+            title.removeOnLayoutChangeListener(reposition)
             slots.removeView(search)
-            bar.removeView(plate)
-            if (title.layoutParams === compact) title.layoutParams = originalParams
-            labels.forEach { (label, mode) -> label.ellipsize = mode }
-            backgrounds.forEach { (view, original) -> if (view.background == null) view.background = original }
+            title.translationX = originalX
+            if (title.layoutParams === limited) title.layoutParams = original
         }
     }
 }

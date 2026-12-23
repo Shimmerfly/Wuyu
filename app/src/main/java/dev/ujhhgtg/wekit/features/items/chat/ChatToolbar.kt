@@ -188,7 +188,7 @@ object ChatToolbar : ClickableFeature(), IResolveDex {
         val onClickListener: AdapterView.OnItemClickListener,
         val onLongClickListener: AdapterView.OnItemLongClickListener,
         val gridView: WeakReference<GridView>,
-        val itemView: WeakReference<View>,
+        val gridType: Int,
         val indexInGrid: Int
     )
 
@@ -273,9 +273,9 @@ object ChatToolbar : ClickableFeature(), IResolveDex {
             "panel_icon_file_explorer" to 20,
             "icon_music_filled" to 22,
         )[resourceName]
-        if (type == null) return
-
-        synchronized(appGridToolTypes) { appGridToolTypes[itemView] = type }
+        synchronized(appGridToolTypes) {
+            if (type == null) appGridToolTypes.remove(itemView) else appGridToolTypes[itemView] = type
+        }
     }
 
     private var itemsOrder by KvStore.prefOption("chat_toolbar_order", NAME_TO_ICON_MAP.keys.joinToString(","))
@@ -386,16 +386,16 @@ object ChatToolbar : ClickableFeature(), IResolveDex {
             val listAdapter = grid.adapter
 
             listAdapter.iterable(grid).forEachIndexed { index, itemView ->
-                val canonicalName = synchronized(appGridToolTypes) {
-                    appGridToolTypes[itemView]?.let(::toolbarNameForAppGridType)
-                } ?: return@forEachIndexed
+                val gridType = synchronized(appGridToolTypes) { appGridToolTypes[itemView] }
+                    ?: return@forEachIndexed
+                val canonicalName = toolbarNameForAppGridType(gridType) ?: return@forEachIndexed
                 tools.add(
                     canonicalName to MenuItem(
                         canonicalName,
                         onClickListener,
                         onLongClickListener,
                         WeakReference(grid),
-                        WeakReference(itemView),
+                        gridType,
                         index
                     )
                 )
@@ -556,19 +556,28 @@ object ChatToolbar : ClickableFeature(), IResolveDex {
                                 firstTool.onLongClickListener.onItemLongClick(null, null, 0, 0)
                             })
 
+                            // A private conversation often exposes only the combined native
+                            // call picker (type 2). A dedicated voice or multi-talk item wins.
+                            val hasVoice = tools.any { it.second.gridType == 3 || it.second.gridType == 4 }
                             tools.forEach { (name, menuItem) ->
-                                // item views are inflated by the snapshot and only held weakly,
-                                // so they can be collected before the chip is ever tapped
-                                val gridView = menuItem.gridView.get() ?: return@forEach
-                                val itemView = menuItem.itemView.get() ?: return@forEach
-                                list.add(name to {
-                                    menuItem.onClickListener.onItemClick(
-                                        gridView,
-                                        itemView,
-                                        menuItem.indexInGrid,
-                                        0
-                                    )
-                                })
+                                val openTool: () -> Unit = open@{
+                                    val grid = menuItem.gridView.get() ?: return@open
+                                    val adapter = grid.adapter ?: return@open
+                                    val index = menuItem.indexInGrid
+                                    if (index !in 0 until adapter.count) return@open
+                                    // Snapshot views are transient. Rebind the actual native tag on tap
+                                    // and reject a stale position after the panel changed conversations.
+                                    val view = adapter.getView(index, null, grid)
+                                    if (synchronized(appGridToolTypes) { appGridToolTypes[view] } != menuItem.gridType) {
+                                        if (appPanel != null) snapshotTools(appPanel)
+                                        return@open
+                                    }
+                                    menuItem.onClickListener.onItemClick(grid, view, index, 0)
+                                }
+                                list.add(name to openTool)
+                                if (!hasVoice && menuItem.gridType == 2) {
+                                    list.add("语音通话" to openTool)
+                                }
                             }
 
                             list.distinctBy { it.first }
