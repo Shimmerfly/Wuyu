@@ -56,7 +56,7 @@ object NativeExperimentSettings : ClickableFeature(), IResolveDex {
             read.hookBefore {
                 val key = args[0] as? String ?: return@hookBefore
                 // The timeline's integer getter reads this named string before parsing it.
-                if (key == "clicfg_sns_ws_un_fold_total_switch" && DisableMomentsFolding.requestUnfoldedFeed) {
+                if (key == "clicfg_sns_ws_un_fold_total_switch" && DisableMomentsFolding.isActive) {
                     result = "1"
                     return@hookBefore
                 }

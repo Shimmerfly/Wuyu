@@ -1,8 +1,8 @@
 package dev.ujhhgtg.wekit.features.items.moments
 
 /**
- * Expands complete groups against a local page, without replacing a group if any listed
- * member is unavailable. A member already present in the original page isn't inserted twice.
+ * A fold is attached to a real post. Keep that post even if the host has already removed
+ * its ID from the detail list. Only hide the detail affordance when all IDs are available.
  */
 fun <T : Any> expandCachedMomentsGroups(
     page: List<T>,
@@ -12,29 +12,40 @@ fun <T : Any> expandCachedMomentsGroups(
     memberIds: (T) -> List<Long>?,
     loadCached: (Long) -> T?,
     comparator: Comparator<T>,
+    showAsPost: (T) -> Unit,
 ): List<T> {
     val byId = page.mapNotNull { row -> idOf(row).takeIf { it != 0L }?.let { it to row } }.toMap()
     val added = LinkedHashMap<Long, T>()
-    val replacedPositions = HashSet<Int>()
+    val missed = HashSet<Long>()
     var budget = 128
-    for ((position, row) in page.withIndex()) {
-        if (budget <= 0 || isAd(row) || !isGroup(row)) continue
+    for (row in page) {
+        if (isAd(row) || !isGroup(row) || idOf(row) == 0L) continue
         val raw = memberIds(row) ?: continue
-        if (raw.isEmpty() || raw.size > budget || 0L in raw) continue
-        val groupId = idOf(row)
-        val ids = raw.filter { it != groupId }.distinct()
-        if (ids.isEmpty()) continue
-        budget -= raw.size
-        val replacements = LinkedHashMap<Long, T>()
-        for (id in ids) {
-            val child = byId[id] ?: added[id] ?: loadCached(id) ?: break
-            if (idOf(child) != id || isAd(child) || isGroup(child)) break
-            replacements[id] = child
+        if (raw.isEmpty() || raw.size > 128 || 0L in raw) continue
+        for (id in raw) {
+            if (id in byId || id in added || id in missed || budget == 0) continue
+            budget--
+            val child = loadCached(id)
+            if (child == null || idOf(child) != id || isAd(child)) {
+                missed.add(id)
+            } else {
+                // The cached member can itself carry a fold flag.
+                added[id] = child
+            }
         }
-        if (replacements.size != ids.size) continue
-        replacements.forEach { (id, child) -> if (id !in byId) added[id] = child }
-        replacedPositions.add(position)
     }
-    if (replacedPositions.isEmpty()) return page
-    return (page.filterIndexed { index, _ -> index !in replacedPositions } + added.values).sortedWith(comparator)
+
+    // Decide after collecting the entire page: two groups can share a member. A partial
+    // group's native entry must still work, even if its head occurs in a complete group.
+    for (row in page.asSequence() + added.values.asSequence()) {
+        if (isAd(row) || !isGroup(row)) continue
+        val ids = memberIds(row) ?: continue
+        val head = idOf(row)
+        if (head != 0L && ids.size in 1..128 && ids.any { it != head } &&
+            ids.all { id -> id != 0L && (byId[id] ?: added[id])?.let { !isAd(it) } == true }) {
+            showAsPost(row)
+        }
+    }
+    if (added.isEmpty()) return page
+    return (page + added.values).sortedWith(comparator)
 }

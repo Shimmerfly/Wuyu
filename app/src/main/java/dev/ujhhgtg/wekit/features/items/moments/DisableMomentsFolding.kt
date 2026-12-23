@@ -13,33 +13,17 @@ import java.lang.reflect.Modifier
 import dev.ujhhgtg.wekit.features.api.ui.WeStartActivityApi
 import dev.ujhhgtg.wekit.features.core.FeatureCategoryIds
 import dev.ujhhgtg.wekit.features.core.SwitchFeature
-import dev.ujhhgtg.wekit.features.items.system.NativeExperimentSettings
+import java.util.Collections
+import java.util.WeakHashMap
 import dev.ujhhgtg.wekit.utils.HookParam
 import dev.ujhhgtg.wekit.utils.HostInfo
 import dev.ujhhgtg.wekit.utils.android.showToast
 
-object DisableMomentsFolding : SwitchFeature(), IResolveDex, WeStartActivityApi.IStartActivityListener {
+object DisableMomentsFolding : SwitchFeature(), IResolveDex {
     override val technicalId = "禁用朋友圈折叠"
     override val nameRes = R.string.wuyu138_moments_unfold_name
     override val descriptionRes = R.string.wuyu138_moments_unfold_description
     override val categoryIds = listOf(FeatureCategoryIds.MOMENTS)
-
-    private const val NEW_TIMELINE = "com.tencent.mm.plugin.sns.ui.improve.ImproveSnsTimelineUI"
-    private const val LEGACY_TIMELINE = "com.tencent.mm.plugin.sns.ui.SnsTimeLineUI"
-    private var notified = false
-
-    // Some builds keep a deprecated empty Activity class after removing its manifest entry.
-    // Resolve the explicit component as the host itself, without MATCH_DISABLED_COMPONENTS.
-    private fun legacyTarget(): ComponentName? {
-        val target = ComponentName(HostInfo.packageName, LEGACY_TIMELINE)
-        val info = HostInfo.application.packageManager.resolveActivity(Intent().setComponent(target), 0)
-            ?.activityInfo ?: return null
-        if (!info.enabled || !info.applicationInfo.enabled || info.name != target.className ||
-            info.packageName != target.packageName) return null
-        val type = LEGACY_TIMELINE.toClassOrNull() ?: return null
-        if (!Activity::class.java.isAssignableFrom(type) || type.declaredMethods.isEmpty()) return null
-        return target
-    }
 
     private val pageList by dexMethod()
     private val cachedFeedById by dexMethod()
@@ -89,7 +73,11 @@ object DisableMomentsFolding : SwitchFeature(), IResolveDex, WeStartActivityApi.
         getSnsIdForSort.setDescriptor(sortId)
     }
 
-    private fun expandTimeline() {
+    // Only affect the page's own model instances. Never change database flags or the proto
+    // used by the native details page. Both the view-type selector and footer read this state.
+    private val expanded = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Any, Boolean>()))
+
+    override fun onEnable() {
         val readId = getSnsId.method
         val isGroup = isFoldGroup.method
         val structure = groupStructure.method
@@ -99,12 +87,18 @@ object DisableMomentsFolding : SwitchFeature(), IResolveDex, WeStartActivityApi.
         val model = isGroup.declaringClass
         val createTime = getCreateTime.method
         val isAd = isAdRow.method
+        isFoldGroup.hookBefore {
+            if (thisObject in expanded) result = false
+        }
+        groupStructure.hookBefore {
+            if (thisObject in expanded) result = null
+        }
         pageList.hookAfter {
             val page = result as? List<*> ?: return@hookAfter
             if (page.isEmpty() || page.any { !model.isInstance(it) }) return@hookAfter
             if (page.none { isGroup.invoke(it) == true }) return@hookAfter
             val originals = page.filterNotNull()
-            val expanded = expandCachedMomentsGroups(
+            val timeline = expandCachedMomentsGroups(
                 page = originals,
                 idOf = { readId.invoke(it) as Long },
                 isGroup = { isGroup.invoke(it) == true },
@@ -117,41 +111,59 @@ object DisableMomentsFolding : SwitchFeature(), IResolveDex, WeStartActivityApi.
                 loadCached = { id -> loadFeed.invoke(thisObject, id)?.takeIf(model::isInstance) },
                 comparator = compareByDescending<Any> { createTime.invoke(it) as Int }
                     .thenByDescending { sortId.invoke(it) as String },
+                showAsPost = { expanded.add(it) },
             )
-            // Preserve the original result object if we cannot reconstruct the complete group.
-            if (expanded !== originals) result = expanded
+            if (timeline !== originals) result = timeline
         }
     }
 
-    @Volatile
-    var requestUnfoldedFeed = false
-        private set
+    override fun onDisable() = expanded.clear()
+}
+
+// The legacy Activity is a separate opt-in, not an implementation of unfolding.
+object ForceLegacyMomentsTimeline : SwitchFeature(), WeStartActivityApi.IStartActivityListener {
+    override val technicalId = "强制使用旧版朋友圈"
+    override val nameRes = R.string.wuyu_legacy_timeline_name
+    override val descriptionRes = R.string.wuyu_legacy_timeline_description
+    override val categoryIds = listOf(FeatureCategoryIds.MOMENTS)
+
+    private const val NEW_TIMELINE = "com.tencent.mm.plugin.sns.ui.improve.ImproveSnsTimelineUI"
+    private const val LEGACY_TIMELINE = "com.tencent.mm.plugin.sns.ui.SnsTimeLineUI"
+    private var notified = false
+
+    // Some builds keep a deprecated empty Activity class after removing its manifest entry.
+    // Resolve the explicit component as the host itself, without MATCH_DISABLED_COMPONENTS.
+    private fun legacyTarget(): ComponentName? {
+        val target = ComponentName(HostInfo.packageName, LEGACY_TIMELINE)
+        val info = HostInfo.application.packageManager.resolveActivity(Intent().setComponent(target), 0)
+            ?.activityInfo ?: return null
+        if (!info.enabled || !info.applicationInfo.enabled || info.name != target.className ||
+            info.packageName != target.packageName) return null
+        val type = LEGACY_TIMELINE.toClassOrNull() ?: return null
+        if (!Activity::class.java.isAssignableFrom(type) || type.declaredMethods.isEmpty()) return null
+        return target
+    }
 
     override fun onEnable() {
-        requestUnfoldedFeed = legacyTarget() == null
         notified = false
-        expandTimeline()
         WeStartActivityApi.addListener(this)
     }
 
     override fun onDisable() {
         WeStartActivityApi.removeListener(this)
-        requestUnfoldedFeed = false
     }
 
     override fun onStartActivity(param: HookParam, intent: Intent) {
         val component = intent.component ?: return
         if (component.packageName != HostInfo.packageName || component.className != NEW_TIMELINE) return
+        if (DisableMomentsFolding.isActive) return
         val target = legacyTarget()
-        requestUnfoldedFeed = target == null
         if (target != null) {
             intent.component = target
         } else if (!notified) {
             notified = true
-            val message = if (NativeExperimentSettings.isActive) R.string.wuyu138_moments_compat
-                else R.string.wuyu138_legacy_timeline_missing
             val app = HostInfo.application
-            showToast(app, app.getString(message))
+            showToast(app, app.getString(R.string.wuyu138_legacy_timeline_missing))
         }
     }
 }

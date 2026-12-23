@@ -4,10 +4,11 @@
     <string name="wuyu138_database_credentials_description">调试项：开启后将新打开数据库的路径、密钥与加密参数写入本机模块日志，重启微信捕获</string>
     <string name="wuyu138_welcome_name">入群欢迎语</string>
     <string name="wuyu138_welcome_description">为指定群的新成员发送模板欢迎语，支持延迟与账号独立白名单</string>
-    <string name="wuyu138_moments_unfold_name">Force legacy Moments timeline</string>
-    <string name="wuyu138_moments_unfold_description">Prefer classic Moments. On the new timeline, show complete cached groups as individual posts and keep partial groups intact.</string>
-    <string name="wuyu138_legacy_timeline_missing">Classic Moments unavailable. Expanding complete cached groups.</string>
-    <string name="wuyu138_moments_compat">Using the current timeline. Complete cached groups will appear as individual posts.</string>
+    <string name="wuyu138_moments_unfold_name">Unfold Moments</string>
+    <string name="wuyu138_moments_unfold_description">Show cached posts in time order. Keep the original details link for incomplete groups.</string>
+    <string name="wuyu_legacy_timeline_name">Force legacy Moments timeline</string>
+    <string name="wuyu_legacy_timeline_description">Available only on hosts with a classic timeline. Unfold Moments takes priority.</string>
+    <string name="wuyu138_legacy_timeline_missing">Classic Moments is unavailable. Keeping the original timeline.</string>
     <string name="wuyu138_official_dot_name">隐藏公众号未读红点</string>
     <string name="wuyu138_official_dot_description">隐藏会话列表公众号入口红点，保留未读记录</string>
 </resources>
