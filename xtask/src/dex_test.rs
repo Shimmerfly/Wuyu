@@ -781,7 +781,8 @@ fn command_output(command: &mut Command, description: &str) -> Result<String> {
 fn sha256_file(path: &Path) -> Result<String> {
     let mut input = fs::File::open(path)?;
     let mut digest = Sha256::new();
-    let mut buffer = [0u8; 1024 * 1024];
+    // The Windows executable's main-thread stack may itself be only 1 MiB.
+    let mut buffer = vec![0u8; 1024 * 1024];
     loop {
         let read = std::io::Read::read(&mut input, &mut buffer)?;
         if read == 0 {

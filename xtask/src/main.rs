@@ -144,6 +144,11 @@ struct BuildArgs {
     #[arg(long)]
     native_only: bool,
 
+    /// Use the bundled, checksum-verified arm64 snapshot for a non-native update.
+    /// Never selected automatically. Fails on changed native inputs, missing or extra libraries.
+    #[arg(long, conflicts_with_all = ["native_only", "save_symbols", "abis"])]
+    verified_snapshot: bool,
+
     /// Build a specific app flavor (standard or legacy).
     /// Defaults to both (`assembleDebug` / `assembleRelease`).
     /// Ignored with --native-only.
@@ -553,10 +558,110 @@ fn gradle_variant_task(verb: &str, flavor: Option<&Flavor>, release: bool) -> St
     }
 }
 
-/// Full Android build via the Gradle wrapper (native lib compiled first).
+// Exported Wuyu trees vendor submodules without their nested git histories. Do not
+// change the normal native build or its revision checks to accommodate such trees.
+fn verify_native_snapshot(root: &Path) -> Result<()> {
+    use std::collections::BTreeSet;
+    const JNI: &str = "app/src/main/jniLibs/";
+    const SOURCES: [&str; 5] = [
+        JNI,
+        "app/src/main/rust/",
+        "wekit-zygisk/native/",
+        "third_party/",
+        "patches/proot/",
+    ];
+    const CARGO_FILES: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("SOURCE-SNAPSHOT.json"))?)?;
+    let files = manifest["files"]
+        .as_object()
+        .context("missing snapshot files")?;
+    let expected: BTreeSet<_> = files
+        .keys()
+        .filter(|path| {
+            CARGO_FILES.contains(&path.as_str()) || SOURCES.iter().any(|dir| path.starts_with(dir))
+        })
+        .cloned()
+        .collect();
+    let mut actual = BTreeSet::from(CARGO_FILES.map(str::to_owned));
+    for dir in SOURCES {
+        for entry in WalkDir::new(root.join(dir)) {
+            let entry = entry?;
+            if entry.file_type().is_dir() {
+                continue;
+            }
+            anyhow::ensure!(
+                entry.file_type().is_file(),
+                "unexpected link: {:?}",
+                entry.path()
+            );
+            let path = entry
+                .path()
+                .strip_prefix(root)?
+                .to_string_lossy()
+                .replace('\\', "/");
+            // xtask generates local linker configs; the application sources are not generated.
+            if matches!(
+                path.as_str(),
+                "app/src/main/rust/wekit-native/.cargo/config.toml"
+                    | "wekit-zygisk/native/.cargo/config.toml"
+            ) && !expected.contains(&path)
+            {
+                continue;
+            }
+            actual.insert(path);
+        }
+    }
+    anyhow::ensure!(
+        actual == expected,
+        "native snapshot file list changed: {:?}",
+        actual.symmetric_difference(&expected).collect::<Vec<_>>()
+    );
+    let libraries: Vec<_> = actual.iter().filter(|p| p.starts_with(JNI)).collect();
+    anyhow::ensure!(
+        libraries.len() == 6
+            && libraries
+                .iter()
+                .all(|p| p.starts_with("app/src/main/jniLibs/arm64-v8a/") && p.ends_with(".so")),
+        "incomplete arm64 native snapshot"
+    );
+    for path in &actual {
+        let data = fs::read(root.join(path))?;
+        let digest = hex_encode(&Sha256::digest(&data));
+        let recorded = files[path]["sha256"].as_str().context("missing SHA-256")?;
+        if digest != recorded {
+            // Text checkouts may differ solely by git's line endings. Never normalize binaries.
+            let matches_text = !path.starts_with(JNI)
+                && std::str::from_utf8(&data).is_ok_and(|s| {
+                    let lf = s.replace("\r\n", "\n");
+                    hex_encode(&Sha256::digest(lf.as_bytes())) == recorded
+                        || hex_encode(&Sha256::digest(lf.replace('\n', "\r\n").as_bytes()))
+                            == recorded
+                });
+            anyhow::ensure!(
+                matches_text,
+                "changed native input: {path}; run a native build"
+            );
+        }
+        if path.starts_with(JNI) {
+            println!("verified snapshot (not rebuilt): {path} {digest}");
+        }
+    }
+    println!(
+        "verified {} snapshot files (arm64 binaries and native inputs)",
+        actual.len()
+    );
+    Ok(())
+}
+
+/// Build via Gradle after preparing or explicitly verifying the native inputs.
 fn task_build_android(args: &BuildArgs) -> Result<()> {
-    task_prepare_apk_native_inputs(&args.native.abis, args.save_symbols)?;
     let root = workspace_root();
+    if args.verified_snapshot {
+        verify_native_snapshot(&root)?;
+    } else {
+        task_prepare_apk_native_inputs(&args.native.abis, args.save_symbols)?;
+    }
     let gradle_task = gradle_variant_task("assemble", args.flavor.as_ref(), args.release);
     let protection = args.protect.map(|value| format!("-Pprotect={value}"));
     let mut gradle_args = vec![gradle_task.as_str()];
@@ -1244,7 +1349,7 @@ fn run_gradlew(args: &[&str], cwd: &Path) -> Result<()> {
     } else {
         "./gradlew"
     };
-    run_cmd(gradlew, args, cwd)
+    run_cmd(&cwd.join(gradlew).to_string_lossy(), args, cwd)
 }
 
 fn run_cmd_owned(program: &str, args: &[String], cwd: &Path) -> Result<()> {
