@@ -23,8 +23,40 @@ object FeaturesLoader {
     private const val TAG = "FeaturesLoader"
     private val unavailableDexItems = ConcurrentHashMap.newKeySet<IResolveDex>()
 
+    // Activation errors are recorded by BaseFeature. Preference reads and startup policy
+    // run before enable(), so isolate those failures as well, without resetting a user's data.
+    private val failedPreferences = ConcurrentHashMap.newKeySet<SwitchFeature>()
+    private val startupFailures = ConcurrentHashMap<BaseFeature, Throwable>()
+    fun startupFailure(feature: BaseFeature): Throwable? = startupFailures[feature]
+
+    private fun prepare(feature: BaseFeature, action: () -> Unit): Boolean {
+        try {
+            action()
+            startupFailures.remove(feature)
+            return true
+        } catch (error: Throwable) {
+            if (error !is Exception && error !is LinkageError) throw error
+            startupFailures[feature] = error
+            WeLogger.e(TAG, "could not start ${feature.technicalPath}", error)
+            return false
+        }
+    }
+
+    private fun startReady(feature: BaseFeature) {
+        if (feature.isActive || TargetProcesses.currentType !in feature.targetProcesses) return
+        if (feature is IResolveDex &&
+            (needsResolution(feature) || DexUpdateCoordinator.isProcessing(feature))) return
+        prepare(feature) {
+            if (feature is SwitchFeature && feature in failedPreferences) {
+                feature.loadPersistedState()
+                failedPreferences.remove(feature)
+            }
+            feature.startup()
+        }
+    }
+
     fun needsResolution(item: IResolveDex): Boolean = item in unavailableDexItems ||
-        item.dexDelegates.any { it.getDescriptorString() == null }
+        item.dexDelegates.any { it.getDescriptorString().isNullOrBlank() }
 
     fun markResolutionPending(items: Collection<IResolveDex>) {
         unavailableDexItems.addAll(items)
@@ -38,22 +70,26 @@ object FeaturesLoader {
 
     /** Reuse each feature's original startup policy, with APIs first in the generated registry. */
     fun resumeConfiguredFeatures() {
+        val safeMode = SafeMode.isEnabled
         FeaturesProvider.ALL_FEATURES.forEach { feature ->
-            if (feature.isActive || (SafeMode.isEnabled && feature !is ApiFeature)) return@forEach
-            if (feature is IResolveDex &&
-                (needsResolution(feature) || DexUpdateCoordinator.isProcessing(feature))) return@forEach
-            feature.startup()
+            if (!safeMode || feature is ApiFeature) startReady(feature)
         }
     }
 
     fun loadFeatures() {
         WeLogger.routineLogsEnabled = Preferences.routineLogs || Preferences.verboseLog
         val allFeatures = FeaturesProvider.ALL_FEATURES
-        allFeatures.filterIsInstance<SwitchFeature>().forEach(SwitchFeature::loadPersistedState)
+        allFeatures.filterIsInstance<SwitchFeature>().forEach { feature ->
+            if (!prepare(feature, feature::loadPersistedState)) failedPreferences += feature
+        }
         if (TargetProcesses.isInMain) {
             // Migrate even when grouping is disabled or its Dex cache needs rebuilding. Reading
             // legacy style later could mistake a new beauty toggle for the user's pre-upgrade choice.
-            ConversationGrouping.migrateTabStyle(BeautifyConversationList.isLayoutBeautificationEnabled)
+            if (ConversationGrouping !in failedPreferences && BeautifyConversationList !in failedPreferences) {
+                prepare(ConversationGrouping) {
+                    ConversationGrouping.migrateTabStyle(BeautifyConversationList.isLayoutBeautificationEnabled)
+                }
+            }
         }
 
         val safeMode = SafeMode.isEnabled
@@ -99,7 +135,7 @@ object FeaturesLoader {
                     return@forEach
                 }
 
-                feature.startup()
+                startReady(feature)
             }
         }
         WeLogger.i(TAG, "loading all features took $elapsed")

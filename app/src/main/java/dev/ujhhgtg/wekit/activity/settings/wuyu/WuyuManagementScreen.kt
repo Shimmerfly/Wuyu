@@ -59,7 +59,7 @@ fun WuyuManagementScreen(activity: ComponentActivity, onBack: () -> Unit) {
                     onClick = { languagesOpen = true })
             }
             item { WuyuSectionHeader("调试与兼容") }
-            item { WuyuRow("模块自检", "查看当前功能状态、缺失解析项和版本可选项", onClick = { showWuyuDiagnostics(activity) }) }
+            item { WuyuRow("模块运行诊断中心", "查看微信渠道、开关及实际启动状态，检查解析并重试", onClick = { showWuyuDiagnostics(activity) }) }
             item {
                 WuyuRow("安全模式", "下次启动仅加载内部服务；关闭后重启恢复功能", trailing = {
                     GlassSwitch(safeMode, onCheckedChange = { value ->

@@ -306,7 +306,7 @@ private fun buildErrorReport(state: DexUpdateState) = buildString {
     append("模块：").append(BuildConfig.VERSION_NAME).append(" / ").append(BuildConfig.FLAVOR_SLUG).append('\n')
     append("微信：").append(diagnosticValue { "${HostInfo.versionName} (${HostInfo.versionCode})" }).append('\n')
     append("渠道：").append(diagnosticValue { if (HostInfo.isHostGooglePlay) "Google Play" else "普通版" }).append('\n')
-    append("构建标识：").append(diagnosticValue { com.tencent.mm.boot.BuildConfig.BUILD_TAG }).append('\n')
+    append("构建标识：").append(diagnosticValue { HostInfo.buildTag }).append('\n')
     append("引擎：").append(WuyuDexBridge.ENGINE_VERSION).append('\n')
     append("Android：").append(android.os.Build.VERSION.SDK_INT).append(" / ")
         .append(android.os.Build.SUPPORTED_ABIS.joinToString()).append('\n')

@@ -60,7 +60,7 @@ object HostPatchExport {
                 entries.put(row)
             }
             val manifest = JSONObject().put("format", 1).put("version", HostInfo.versionName)
-                .put("versionCode", HostInfo.versionCode).put("buildTag", com.tencent.mm.boot.BuildConfig.BUILD_TAG)
+                .put("versionCode", HostInfo.versionCode).put("buildTag", HostInfo.buildTag)
                 .put("policy", plan.policy).put("fingerprint", plan.fingerprint).put("inputs", entries)
                 .put("patchCount", count).put("baseApkIncluded", false)
             zip.putNextEntry(ZipEntry("manifest.json"))

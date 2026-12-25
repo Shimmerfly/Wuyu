@@ -29,9 +29,11 @@ object HostInfo {
     val isModule: Boolean get() = _info.hostSpecies == HostSpecies.WeKit
     val isHost: Boolean get() = !isModule
 
-    val isHostGooglePlay: Boolean by lazy {
-        com.tencent.mm.boot.BuildConfig.BUILD_TAG.contains("GP", ignoreCase = true)
-    }
+    // Package metadata is available before the Play split class loader is ready. Use the
+    // same tag as the desktop worker rather than requiring a boot class in the base APK.
+    var buildTag: String = ""
+        private set
+    val isHostGooglePlay: Boolean get() = buildTag.contains("GP", ignoreCase = true)
 
     fun init(application: Application) {
         check(!::_info.isInitialized) { "HostInfo has already been initialized" }
@@ -45,6 +47,15 @@ object HostInfo {
             throw e
         }
 
+        if (PackageNames.isWeChat(packageName)) {
+            buildTag = packageInfo.applicationInfo?.metaData?.getString("com.tencent.mm.BuildInfo.BUILD_TAG")
+                ?.takeIf(String::isNotBlank) ?: try {
+                com.tencent.mm.boot.BuildConfig.BUILD_TAG.orEmpty()
+            } catch (error: LinkageError) {
+                WeLogger.w("HostInfo", "host build tag unavailable", error)
+                ""
+            }
+        }
         _info = HostInfoImpl(
             application = application,
             packageName = packageName,
