@@ -2,7 +2,7 @@ package dev.ujhhgtg.wekit.activity.settings.wuyu
 
 /** Release disclosure only; never changes feature switches or runtime state. */
 object WuyuReleaseStatus {
-    const val SUMMARY = "2.1 兼容修复版 · code31。针对国内微信 8.0.81 修复新版设置入口和朋友圈长按菜单的点击处理，覆盖普通动态、多图动态和底部菜单。"
+    const val SUMMARY = "2.2 · code32。新增微信全局液态玻璃与原生群发入口，支持视频号在微信内确认转发。改进已读连接、启动诊断、朋友圈防折叠及微信 8.0.81 和 Play 分包识别。实际运行状态请查看下方诊断。"
     const val STALLS = "【第13项未完成】已修部分阻塞、线程和缓存问题；莫名卡死的现场根因尚未确认，未完成复现验收。"
     const val IDENTIFICATION = "【第20项未完成】已调整标识和日志输出；实际防特征效果尚未验证，不代表防封号保证。"
     const val TABLET = "【第26项未完成】基础包已做解析检查；微信8.0.78 #8316实际热补丁兼容尚未验证，平板登录效果待实测。"
