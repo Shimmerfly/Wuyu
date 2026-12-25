@@ -543,7 +543,7 @@
     <string name="feature_batch_mute_conversations_name">批量免打扰</string>
     <string name="feature_batch_mute_conversations_description">选择多个好友或群聊后, 批量开启或关闭消息免打扰</string>
     <string name="feature_mass_send_message_name">群发消息</string>
-    <string name="feature_mass_send_message_description">编写一条文本或卡片消息, 选择多个好友或群聊后批量发送, 请求会自动间隔以规避服务器风控</string>
+    <string name="feature_mass_send_message_description">通过模块发送文本和卡片，或使用微信原生群发助手选择好友。转发视频号请从视频分享菜单进入。</string>
     <string name="feature_add_main_screen_fab_name">主屏幕添加 FAB</string>
     <string name="feature_add_main_screen_fab_description">向微信主屏幕添加浮动操作按钮</string>
     <string name="feature_apply_dialog_background_blur_name">对话框窗口级背景模糊</string>

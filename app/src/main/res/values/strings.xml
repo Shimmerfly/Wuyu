@@ -579,7 +579,7 @@
     <string name="feature_batch_mute_conversations_name">Batch mute conversations</string>
     <string name="feature_batch_mute_conversations_description">After selecting multiple friends or group chats, turn on or off message do not disturb in batches</string>
     <string name="feature_mass_send_message_name">Mass-send messages</string>
-    <string name="feature_mass_send_message_description">Write a text or card message, select multiple friends or group chats and send them in batches. Requests will be automatically spaced to avoid server anti-abuse controls.</string>
+    <string name="feature_mass_send_message_description">Send text and cards through the module or choose friends in WeChat’s native broadcast assistant. For Channels, open the video share menu.</string>
     <string name="feature_add_main_screen_fab_name">Add home-screen FAB</string>
     <string name="feature_add_main_screen_fab_description">Add floating action buttons to WeChat home screen</string>
     <string name="feature_apply_dialog_background_blur_name">Dialog background blur</string>

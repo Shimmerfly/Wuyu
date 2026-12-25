@@ -24,6 +24,8 @@ import dev.ujhhgtg.wekit.ui.content.Button
 import dev.ujhhgtg.wekit.ui.content.ContactsSelector
 import dev.ujhhgtg.wekit.ui.content.DefaultColumn
 import dev.ujhhgtg.wekit.ui.content.TextButton
+import dev.ujhhgtg.wekit.ui.content.m3.BaseWidget
+import dev.ujhhgtg.wekit.ui.content.m3.SegmentedColumn
 import dev.ujhhgtg.wekit.ui.content.m3.RadioButtonWidget
 import dev.ujhhgtg.wekit.ui.utils.showComposeDialog
 import dev.ujhhgtg.wekit.utils.WeLogger
@@ -45,6 +47,10 @@ object MassSendMessage : ClickableFeature() {
     private const val TAG = "MassSendMessage"
 
     override val noSwitchWidget = true
+    override val alwaysEnabled = true
+
+    override fun onEnable() = NativeMassSend.install(this)
+    override fun onDisable() = NativeMassSend.uninstall()
 
     /** Space out sends to avoid WeChat's server-side rate limiting. */
     private const val SEND_INTERVAL_MS = 800L
@@ -67,6 +73,24 @@ object MassSendMessage : ClickableFeature() {
     }
 
     override fun onClick(context: ComponentActivity) {
+        showComposeDialog(context) {
+            AlertDialogContent(
+                title = { Text("选择群发通道") },
+                text = {
+                    SegmentedColumn {
+                        item { BaseWidget(title = "模块通道", description = "向好友或群聊发送文本、卡片",
+                            onClick = { onDismiss(); openModuleChannel(context) }) }
+                        item { BaseWidget(title = "微信原生群发助手",
+                            description = "仅选择好友并按原生队列发送。转发视频号请从视频分享菜单进入。",
+                            onClick = { onDismiss(); NativeMassSend.open(context) }) }
+                    }
+                },
+                confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.dialog_cancel)) } },
+            )
+        }
+    }
+
+    private fun openModuleChannel(context: ComponentActivity) {
         val contacts = WeDatabaseApi.getFriends() + WeDatabaseApi.getGroups()
 
         showComposeDialog(context) {

@@ -26,8 +26,11 @@ object WeShortVideosShareMenuApi : ApiFeature(), IResolveDex {
     data class MenuItem(
         val id: Int,
         val text: String, val drawable: Drawable,
-        val onClick: (HookParam, Int, List<JSONObject>) -> Unit
-    )
+        val onFinderItem: ((Any) -> Unit)? = null,
+        val onClick: ((HookParam, Int, List<JSONObject>) -> Unit)? = null,
+    ) {
+        init { require((onFinderItem == null) != (onClick == null)) }
+    }
 
     private val menuItems = mutableMapOf<IMenuItemsProvider, List<MenuItem>>()
 
@@ -92,12 +95,14 @@ object WeShortVideosShareMenuApi : ApiFeature(), IResolveDex {
 
         methodOnSelectMenuItem1.hookBefore {
             val menuItem = args[0] as android.view.MenuItem
+            val action = menuItems.values.asSequence().flatten().firstOrNull { it.id == menuItem.itemId }
+                ?: return@hookBefore
             val baseFinderFeed = thisObject!!.reflekt()
                 .firstField {
                     type = "com.tencent.mm.plugin.finder.model.BaseFinderFeed"
                 }
                 .get()!!
-            handleOnSelectMenuItem(this, menuItem, baseFinderFeed)
+            handleOnSelectMenuItem(this, action, baseFinderFeed)
         }
 
         methodCreateMenu2.hookBefore {
@@ -107,8 +112,10 @@ object WeShortVideosShareMenuApi : ApiFeature(), IResolveDex {
 
         methodOnSelectMenuItem2.hookBefore {
             val menuItem = args[1] as android.view.MenuItem
+            val action = menuItems.values.asSequence().flatten().firstOrNull { it.id == menuItem.itemId }
+                ?: return@hookBefore
             val baseFinderFeed = args[0]!!
-            handleOnSelectMenuItem(this, menuItem, baseFinderFeed)
+            handleOnSelectMenuItem(this, action, baseFinderFeed)
         }
 
         methodCreateMenu3.hookBefore {
@@ -118,12 +125,14 @@ object WeShortVideosShareMenuApi : ApiFeature(), IResolveDex {
 
         methodOnSelectMenuItem3.hookBefore {
             val menuItem = args[0] as android.view.MenuItem
+            val action = menuItems.values.asSequence().flatten().firstOrNull { it.id == menuItem.itemId }
+                ?: return@hookBefore
             val baseFinderFeed = thisObject!!.reflekt()
                 .firstField {
                     type = "com.tencent.mm.plugin.finder.model.BaseFinderFeed"
                 }
                 .get()!!
-            handleOnSelectMenuItem(this, menuItem, baseFinderFeed)
+            handleOnSelectMenuItem(this, action, baseFinderFeed)
         }
     }
 
@@ -141,16 +150,21 @@ object WeShortVideosShareMenuApi : ApiFeature(), IResolveDex {
 
     private fun handleOnSelectMenuItem(
         param: HookParam,
-        menuItem: android.view.MenuItem,
+        action: MenuItem,
         baseFinderFeed: Any
     ) {
-        val itemId = menuItem.itemId
+        param.result = null
         val finderItem = baseFinderFeed.reflekt()
             .firstField {
                 name = "feedObject"
+                type = "com.tencent.mm.plugin.finder.storage.FinderItem"
                 superclass()
             }
             .get()!!
+        action.onFinderItem?.let {
+            it(finderItem)
+            return
+        }
         val mediaType = finderItem.reflekt()
             .firstMethod {
                 name = "getMediaType"
@@ -169,12 +183,6 @@ object WeShortVideosShareMenuApi : ApiFeature(), IResolveDex {
                 }.invoke()!! as JSONObject
         }
 
-        for (item in menuItems.values.flatten()) {
-            if (item.id == itemId) {
-                item.onClick(param, mediaType, mediaJsonList)
-                param.result = null
-                return
-            }
-        }
+        checkNotNull(action.onClick)(param, mediaType, mediaJsonList)
     }
 }

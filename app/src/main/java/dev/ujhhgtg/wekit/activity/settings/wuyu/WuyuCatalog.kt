@@ -103,7 +103,7 @@ object WuyuCatalog {
         WuyuCatalogEntry("批量隐藏对话", "批量隐藏对话", "从对话列表移除选中的对话 (仅删除 rconversation 记录, 保留聊天记录), 重新收到消息时对话会再次出现", "privacy", true),
         WuyuCatalogEntry("批量标为已读", "批量标为已读", "选择多个好友或群聊后, 将它们的对话一次性标记为已读", "batch", true),
         WuyuCatalogEntry("批量免打扰", "批量免打扰", "选择多个好友或群聊后, 批量开启或关闭消息免打扰", "batch", true),
-        WuyuCatalogEntry("群发消息", "群发消息", "编写一条文本或卡片消息, 选择多个好友或群聊后批量发送, 请求会自动间隔以规避服务器风控", "batch", true),
+        WuyuCatalogEntry("群发消息", "群发消息", "模块发送文本和卡片，或使用微信原生群发助手；视频号可从分享菜单进入", "batch", true),
         WuyuCatalogEntry("主屏幕添加 FAB", "主屏幕添加 FAB", "向微信主屏幕添加浮动操作按钮", "custom", true),
         WuyuCatalogEntry("对话框窗口级背景模糊", "对话框窗口级背景模糊", "为模块与微信的对话框添加窗口级模糊处理 [需 SDK >= 31]", "custom", true),
         WuyuCatalogEntry("应用全局背景", "应用全局背景", "将微信背景全局替换为图片", "custom", true),

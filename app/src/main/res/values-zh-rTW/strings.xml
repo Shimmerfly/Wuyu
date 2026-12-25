@@ -541,7 +541,7 @@
     <string name="feature_batch_mute_conversations_name">批量免打擾</string>
     <string name="feature_batch_mute_conversations_description">選擇多個好友或羣聊後, 批量開啓或關閉消息免打擾</string>
     <string name="feature_mass_send_message_name">羣發消息</string>
-    <string name="feature_mass_send_message_description">編寫一條文本或卡片消息, 選擇多個好友或羣聊後批量發送, 請求會自動間隔以規避服務器風控</string>
+    <string name="feature_mass_send_message_description">透過模組傳送文字與卡片，或使用微信原生群發助手選擇好友。轉發影片號請從影片分享選單進入。</string>
     <string name="feature_add_main_screen_fab_name">主屏幕添加 FAB</string>
     <string name="feature_add_main_screen_fab_description">向微信主屏幕添加浮動操作按鈕</string>
     <string name="feature_apply_dialog_background_blur_name">對話框窗口級背景模糊</string>
