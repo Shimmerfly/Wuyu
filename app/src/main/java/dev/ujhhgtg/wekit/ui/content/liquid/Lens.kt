@@ -117,7 +117,7 @@ float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
     return sign(coord) * float2(gradX, 1.0 - gradX);
 }
 """
-private const val ROUNDED_RECT_REFRACTION_SHADER = """
+const val ROUNDED_RECT_REFRACTION_SHADER = """
 uniform shader content;
 
 uniform float2 size;

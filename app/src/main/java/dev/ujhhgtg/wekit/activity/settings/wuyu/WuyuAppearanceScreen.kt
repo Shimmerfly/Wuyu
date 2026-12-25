@@ -1,6 +1,10 @@
 package dev.ujhhgtg.wekit.activity.settings.wuyu
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalConfiguration
+import dev.ujhhgtg.wekit.features.items.beautify.WeChatGlass
+import dev.ujhhgtg.wekit.features.items.beautify.WeChatGlassRegion
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -295,6 +299,32 @@ fun LazyListScope.glassStudio(pinPreview: Boolean) {
                     color = if (selected) colors.onPrimary else colors.onSurface,
                     textAlign = TextAlign.Center,
                 )
+            }
+        }
+    }
+    item(key = "hostGlass") {
+        val activity = LocalActivity.current as? ComponentActivity
+        val enabled = wuyuChecked(WeChatGlass)
+        SegmentedColumn(title = "微信界面") {
+            item {
+                SwitchWidget(
+                    title = "微信全局液态玻璃",
+                    description = if (enabled) "返回微信生效；与上方预览共用材质，可分区关闭"
+                        else "关闭时只调整模块外观，不改变微信",
+                    enabled = activity != null,
+                    checked = enabled,
+                    onCheckedChange = { value -> activity?.let { wuyuToggle(WeChatGlass, value, it) } },
+                )
+            }
+            if (enabled) WeChatGlassRegion.entries.forEach { region ->
+                item(key = region.name) {
+                    SwitchWidget(
+                        title = region.title,
+                        description = region.description,
+                        checked = WuyuVisualPreferences.enabled(region),
+                        onCheckedChange = { WuyuVisualPreferences.updateRegion(region, it) },
+                    )
+                }
             }
         }
     }

@@ -1010,7 +1010,7 @@ private fun wuyuCategoryEntries(id: String): List<WuyuCatalogEntry> {
 }
 
 @Composable
-private fun wuyuChecked(feature: SwitchFeature): Boolean {
+fun wuyuChecked(feature: SwitchFeature): Boolean {
     val revision = FeatureCategoryState.revision
     DisposableEffect(feature) {
         feature.setToggleCompletionCallback { FeatureCategoryState.notifyToggleChanged() }
@@ -1021,7 +1021,7 @@ private fun wuyuChecked(feature: SwitchFeature): Boolean {
     }
 }
 
-private fun wuyuToggle(feature: SwitchFeature, requested: Boolean, activity: ComponentActivity) {
+fun wuyuToggle(feature: SwitchFeature, requested: Boolean, activity: ComponentActivity) {
     runCatching {
         if (feature.onBeforeToggle(requested, activity)) feature.applyToggle(requested)
     }.onFailure {

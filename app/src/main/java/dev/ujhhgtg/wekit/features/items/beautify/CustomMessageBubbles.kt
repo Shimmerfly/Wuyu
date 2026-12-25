@@ -126,10 +126,12 @@ object CustomMessageBubbles : ClickableFeature(), WeChatMessageViewApi.ICreateVi
         colorParseErrorToasted = false
 //        hookVoiceIconTint()
         WeChatMessageViewApi.addListener(this)
+        WeChatGlass.preferencesChanged()
     }
 
     override fun onDisable() {
         WeChatMessageViewApi.removeListener(this)
+        WeChatGlass.preferencesChanged()
     }
 
     /**

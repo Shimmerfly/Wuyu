@@ -172,6 +172,10 @@ object Themes : ClickableFeature(), IResolveDex {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    private var ownIncoming = false
+    private var ownOutgoing = false
+    fun ownsBubble(outgoing: Boolean): Boolean = isActive && if (outgoing) ownOutgoing else ownIncoming
+
     private fun loadCurrentTheme(): Boolean {
         val theme = readSelectedTheme() ?: return false
         themeColors.clear()
@@ -180,6 +184,12 @@ object Themes : ClickableFeature(), IResolveDex {
         themeColors.putAll(theme.colors)
         themeStrings.putAll(theme.strings)
         activeThemeId = theme.id
+        // Compute on theme change only. Do not hit the filesystem while binding chat rows.
+        ownIncoming = (themeStrings["wuyu.bubble.shape"] == "rounded" && "wuyu.bubble.incoming" in theme.colors) ||
+            resolveThemeFile(theme.id, "chat/bubbles/text_left.png") != null
+        ownOutgoing = (themeStrings["wuyu.bubble.shape"] == "rounded" && "wuyu.bubble.outgoing" in theme.colors) ||
+            resolveThemeFile(theme.id, "chat/bubbles/text_right.png") != null
+        WeChatGlass.preferencesChanged()
         return true
     }
 
@@ -1413,6 +1423,7 @@ object Themes : ClickableFeature(), IResolveDex {
 
     override fun onDisable() {
         WeConversationListViewApi.removeListener(recyclerConversationBindListener)
+        WeChatGlass.preferencesChanged()
         drawableCache.evictAll()
     }
 
@@ -1420,7 +1431,7 @@ object Themes : ClickableFeature(), IResolveDex {
     private fun hookB() {
         View::class.reflekt().firstMethod { name = "setBackgroundDrawable" }.hookBefore {
             val view = thisObject as? View ?: return@hookBefore
-            if (view.getTag(VIEW_TAG) == any) args[0] = null
+            if (view.getTag(VIEW_TAG) == any && args[0] !is WeChatGlassDrawable) args[0] = null
         }
     }
 

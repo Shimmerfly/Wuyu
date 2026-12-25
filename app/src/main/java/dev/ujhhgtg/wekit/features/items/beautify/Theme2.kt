@@ -40,6 +40,7 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
     override val descriptionRes = R.string.wpt_theme_description
     override val categoryIds = listOf(FeatureCategoryIds.BEAUTIFY)
     private var config = Theme2Config()
+    val ownsBubbles: Boolean get() = isActive && config.bubbles
     private val sessions = WeakHashMap<Activity, Session>()
     private data class BubbleSaved(val background: Drawable?, val textColor: Int?, val left: Int, val top: Int, val right: Int, val bottom: Int)
     private val bubbles = WeakHashMap<View, BubbleSaved>()
@@ -51,6 +52,7 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
     override fun onEnable() {
         if (Themes.isEnabled) Themes.applyToggle(false)
         config = Theme2Store.read()
+        WeChatGlass.preferencesChanged()
         WeMainActivityBeautifyApi.methodDoOnCreate.hookAfter {
             val owner = thisObject!!
             val activity = owner.reflekt().firstField { type = "com.tencent.mm.ui.MMFragmentActivity" }.get()!! as Activity
@@ -93,12 +95,14 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
         sessions.values.toList().forEach { it.detach() }; sessions.clear()
         rowBubbles.keys.toList().forEach(::restoreRow); bubbles.keys.toList().forEach(::restoreBubble)
         cache.evictAll()
+        WeChatGlass.preferencesChanged()
     }
     fun apply(config: Theme2Config) {
         val previous = this.config
         val assetsChanged = previous.tabs.map { it.asset } != config.tabs.map { it.asset }
         Theme2Store.save(config)
         this.config = config
+        if (previous.bubbles != config.bubbles) WeChatGlass.preferencesChanged()
         if (isActive) {
             if (assetsChanged) cache.evictAll()
             if (previous.tabs != config.tabs) sessions.values.toList().forEach { it.requestRefresh(reload = assetsChanged) }
@@ -159,6 +163,7 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
         fun suspendImages() {
             resumed = false; generation++; decodeJob?.cancel(); lastTab = -1; imageReady = false
             image.visibility = View.GONE; restoreBackgrounds()
+            WeChatGlass.wallpaperChanged(image)
         }
         private fun restoreBackgrounds() {
             backgrounds.entries.toList().forEach { (view, background) -> view.background = background }
@@ -167,7 +172,10 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
         private fun clearContainers(view: View) {
             // Only main-tab containers. Text/image/button backgrounds retain their semantics.
             if (view !is ViewGroup) return
-            if (view.background != null) { if (!backgrounds.containsKey(view)) backgrounds[view] = view.background; view.background = null }
+            if (view.background != null && view.background !is WeChatGlassDrawable) {
+                if (!backgrounds.containsKey(view)) backgrounds[view] = view.background
+                view.background = null
+            }
             for (index in 0 until view.childCount) clearContainers(view.getChildAt(index))
         }
         private fun update() {
@@ -176,11 +184,15 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
             val style = config.tabs.getOrNull(tab)
             if (!resumed || activity.currentFragmet != null || tab !in 0..3 || style == null || style.asset.isBlank()) {
                 decodeJob?.cancel(); imageReady = false
-                image.visibility = View.GONE; restoreBackgrounds(); lastTab = -1; lastAsset = ""; return
+                val wasVisible = image.visibility == View.VISIBLE
+                image.visibility = View.GONE
+                if (wasVisible) WeChatGlass.wallpaperChanged(image)
+                restoreBackgrounds(); lastTab = -1; lastAsset = ""; return
             }
             if (lastTab != tab || lastAsset != style.asset) {
                 decodeJob?.cancel(); restoreBackgrounds(); imageReady = false
                 image.visibility = View.GONE; image.setImageDrawable(null)
+                WeChatGlass.wallpaperChanged(image)
                 lastTab = tab; lastAsset = style.asset
                 val requestedGeneration = generation
                 decodeJob = scope.launch {
@@ -188,6 +200,7 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
                         val decoded = withContext(imageDispatcher) { bitmap(style.asset) }
                         if (attached && resumed && requestedGeneration == generation && lastTab == tab && lastAsset == style.asset) {
                             image.setImageBitmap(decoded); imageReady = true; update()
+                            WeChatGlass.wallpaperChanged(image)
                         }
                     } catch (error: CancellationException) {
                         throw error
@@ -231,7 +244,8 @@ object Theme2 : ClickableFeature(), WeChatMessageViewApi.ICreateViewListener,
         val bubble = holder.reflekt().firstMethod { name = "getMainContainerView"; parameters(); superclass() }.invoke() as? View ?: return
         val getColor = if (bubble is TextView) bubble.currentTextColor else
             bubble.reflekt().firstMethodOrNull { name = "getCurrentTextColor"; parameters(); superclass() }?.invoke() as? Int
-        val saved = BubbleSaved(bubble.background, getColor, bubble.paddingLeft, bubble.paddingTop, bubble.paddingRight, bubble.paddingBottom)
+        val current = bubble.background
+        val saved = BubbleSaved(if (current is WeChatGlassDrawable) current.original else current, getColor, bubble.paddingLeft, bubble.paddingTop, bubble.paddingRight, bubble.paddingBottom)
         bubbles[bubble] = saved; rowBubbles[row] = bubble
         val right = message.isSend == 1
         bubble.background = GradientDrawable().apply {

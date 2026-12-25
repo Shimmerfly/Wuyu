@@ -11,6 +11,7 @@ data class WuyuCatalogEntry(
 object WuyuCatalog {
     private val allEntries: List<WuyuCatalogEntry> = listOf(
         WuyuCatalogEntry("对话搜索聊天记录", "对话搜索聊天记录", "在原版标题栏的更多按钮左侧添加放大镜，搜索当前会话", "chat", true),
+        WuyuCatalogEntry("微信全局液态玻璃", "微信全局液态玻璃", "聊天框、按钮、气泡和导航等；在外观页分区调整材质", "custom", true),
         WuyuCatalogEntry("主页搜索框", "主页搜索框", "头像和加号下方显示磨砂搜索栏，打开微信全局搜索", "custom", true),
         WuyuCatalogEntry("会话快捷备注与拉群", "会话快捷备注与拉群", "长按好友会话：原生备注编辑、选择目标群并确认邀请", "contacts", true),
         WuyuCatalogEntry("批量管理朋友圈", "朋友圈页面多选管理", "在自己的朋友圈页面多选、批删及查看进度", "moments", true),

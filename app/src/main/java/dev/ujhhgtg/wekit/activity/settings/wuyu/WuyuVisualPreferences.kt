@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ujhhgtg.wekit.data.KvStore
+import dev.ujhhgtg.wekit.features.items.beautify.WeChatGlass
+import dev.ujhhgtg.wekit.features.items.beautify.WeChatGlassRegion
 
 enum class WuyuCardStyle(val title: String) {
     LIQUID("液态玻璃"), GROUPED("柔光分组 · iOS")
@@ -17,6 +19,7 @@ enum class WuyuGlassMaterial(val title: String, val blurRadius: Float, val refra
     SOFT("轻柔", 21f, 5f, 0.34f),
     BALANCED("平衡", 13f, 8f, 0.22f),
     CRYSTAL("通透", 7f, 12f, 0.12f),
+    LIQUID("极致", 16f, 14f, 0.16f),
 }
 
 enum class GlassControl(val title: String, val min: Int, val max: Int, val unit: String) {
@@ -35,11 +38,11 @@ enum class GlassControl(val title: String, val min: Int, val max: Int, val unit:
         TRANSPARENCY -> 100 - (material.tintAlpha * 100).toInt()
         BLUR -> material.blurRadius.toInt()
         LENS -> material.refraction.toInt()
-        LIGHT -> 78
-        SHADOW -> 4
-        RADIUS -> 28
-        MOTION -> 75
-        SPEED -> 100
+        LIGHT -> if (material == WuyuGlassMaterial.LIQUID) 100 else 78
+        SHADOW -> if (material == WuyuGlassMaterial.LIQUID) 7 else 4
+        RADIUS -> if (material == WuyuGlassMaterial.LIQUID) 32 else 28
+        MOTION -> if (material == WuyuGlassMaterial.LIQUID) 95 else 75
+        SPEED -> if (material == WuyuGlassMaterial.LIQUID) 112 else 100
     }
 }
 
@@ -58,6 +61,17 @@ object WuyuVisualPreferences {
         it.name == KvStore.getString("wuyu_glass_material")
     } ?: WuyuGlassMaterial.BALANCED)
         private set
+
+    private val regions = WeChatGlassRegion.entries.associateWith {
+        mutableStateOf(KvStore.getBoolOrDef("wuyu_host_glass_${it.name}", true))
+    }
+    fun enabled(region: WeChatGlassRegion) = regions.getValue(region).value
+
+    fun updateRegion(region: WeChatGlassRegion, enabled: Boolean) {
+        KvStore.putBool("wuyu_host_glass_${region.name}", enabled)
+        regions.getValue(region).value = enabled
+        WeChatGlass.preferencesChanged()
+    }
 
     private val controls = GlassControl.entries.associateWith { control ->
         mutableStateOf(KvStore.getIntOrDef(control.key, control.preset(glassMaterial)).coerceIn(control.min, control.max))
@@ -87,11 +101,13 @@ object WuyuVisualPreferences {
         if (next == state.value) return
         state.value = next
         KvStore.putInt(control.key, next)
+        WeChatGlass.preferencesChanged()
     }
 
     fun updateEconomy(value: Boolean) {
         economy = value
         KvStore.putBool("wuyu_glass_economy", value)
+        WeChatGlass.preferencesChanged()
     }
 
     fun updateCardStyle(value: WuyuCardStyle) {

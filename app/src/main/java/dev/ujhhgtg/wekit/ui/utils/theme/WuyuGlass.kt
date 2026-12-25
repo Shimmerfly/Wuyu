@@ -52,6 +52,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import dev.ujhhgtg.wekit.activity.settings.wuyu.GlassControl
+import dev.ujhhgtg.wekit.activity.settings.wuyu.WuyuGlassMaterial
 import dev.ujhhgtg.wekit.activity.settings.wuyu.WuyuVisualPreferences as Visuals
 import dev.ujhhgtg.wekit.ui.content.liquid.lens
 import dev.ujhhgtg.wekit.ui.content.m3BackdropLayer
@@ -162,6 +163,7 @@ fun Modifier.wuyuGlass(
 ): Modifier {
     val palette = MaterialTheme.colorScheme
     val dark = palette.background.luminance() < 0.5f
+    val liquid = Visuals.glassMaterial == WuyuGlassMaterial.LIQUID && !Visuals.economy
     val light = Visuals[GlassControl.LIGHT] / 100f
     val radius = Visuals[GlassControl.BLUR]
     val lensSize = Visuals[GlassControl.LENS]
@@ -187,11 +189,16 @@ fun Modifier.wuyuGlass(
         dark -> palette.surface
         else -> Color.White
     }.copy(alpha = opacity.coerceIn(0f, 1f))
-    val rim = Brush.linearGradient(listOf(
-        Color.White.copy(alpha = light * if (dark) 0.52f else 0.98f),
-        palette.outlineVariant.copy(alpha = light * 0.11f),
-        Color.White.copy(alpha = light * if (dark) 0.23f else 0.73f),
-    ))
+    // Two opposing highlights travel with the pointer. Disabled motion keeps a static rim.
+    val pivot = if (interaction.isSpecified) interaction else Offset.Zero
+    val shift = (pivot.x / 1200f).coerceIn(-0.14f, 0.14f) * pressure
+    val rim = Brush.linearGradient(
+        0f to Color.White.copy(alpha = light * if (dark) 0.66f else 1f),
+        (0.29f + shift) to palette.outlineVariant.copy(alpha = light * 0.10f),
+        (0.47f + shift) to Color.White.copy(alpha = light * if (liquid) 0.62f else 0.34f),
+        0.76f to palette.primary.copy(alpha = light * 0.15f),
+        1f to Color.White.copy(alpha = light * if (dark) 0.34f else 0.86f),
+    )
     val base = shadow(if (Visuals.economy) 0.dp else Visuals[GlassControl.SHADOW].dp, shape,
         clip = false, ambientColor = palette.primary.copy(alpha = 0.14f),
         spotColor = Color.Black.copy(alpha = 0.13f))
@@ -214,7 +221,7 @@ fun Modifier.wuyuGlass(
                     .coerceAtMost(size.minDimension * 0.44f),
                 refractionAmount = (lensSize.dp.toPx() * (0.92f + 0.38f * pressure))
                     .coerceAtMost(size.minDimension * 0.32f),
-                depthEffect = true, chromaticAberration = light * 0.075f, rimOnly = true,
+                depthEffect = true, chromaticAberration = light * (if (liquid) 0.116f else 0.075f), rimOnly = true,
             )
         },
     )
@@ -234,12 +241,21 @@ fun Modifier.wuyuGlass(
             center = if (interaction.isSpecified) interaction else Offset(size.width / 2, size.height / 2),
             radius = size.minDimension.coerceIn(42.dp.toPx(), 124.dp.toPx()),
         ) else null
+        val caustic = if (liquid && light > 0f && size.minDimension > 0f) {
+            val extent = minOf(size.height * 0.22f, 32.dp.toPx())
+            Brush.verticalGradient(
+                colors = listOf(Color.Transparent, palette.primary.copy(alpha = light * 0.045f),
+                    Color.White.copy(alpha = light * if (dark || ink) 0.11f else 0.28f)),
+                startY = size.height - extent, endY = size.height,
+            )
+        } else null
         onDrawBehind {
             drawRect(tint)
+            if (caustic != null) drawRect(caustic)
             drawRect(sheen)
             if (glint != null) drawRect(glint)
         }
-    }.then(edge).border(0.8.dp, rim, shape)
+    }.then(edge).border(if (liquid) 1.35.dp else 0.9.dp, rim, shape)
 }
 
 /** Observes, but never consumes, input intended for child rows, sliders or scroll. */

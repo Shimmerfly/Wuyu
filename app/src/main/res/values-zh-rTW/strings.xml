@@ -3754,4 +3754,6 @@
     <string name="structured_storage_unavailable">此功能的資料無法載入。請檢查遷移記錄並重新啟動微信重試。</string>
     <string name="wuyu135_native_phone_login_name">原生本机号码登录</string>
     <string name="wuyu135_native_phone_login_description">在原生登录页显示本机号码入口，由微信完成运营商验证</string>
+    <string name="wuyu22_wechat_glass">微信全域液態玻璃</string>
+    <string name="wuyu22_wechat_glass_description">套用至輸入列、按鈕、氣泡與導覽列等，在外觀頁可分區調整。</string>
 </resources>
