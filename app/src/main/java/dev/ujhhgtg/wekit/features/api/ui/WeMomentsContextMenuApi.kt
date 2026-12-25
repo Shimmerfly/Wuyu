@@ -16,6 +16,7 @@ import dev.ujhhgtg.wekit.features.core.FeatureCategoryIds
 import dev.ujhhgtg.wekit.utils.HookParam
 import dev.ujhhgtg.wekit.utils.WeLogger
 import dev.ujhhgtg.wekit.utils.reflection.BString
+import dev.ujhhgtg.wekit.wuyudex.WuyuDexBridge
 import java.lang.reflect.Modifier
 import java.math.BigInteger
 
@@ -78,42 +79,10 @@ object WeMomentsContextMenuApi : ApiFeature(), IResolveDex {
             }
         }
     }
-    private val methodImproveOnItemSelectedRegister2 by dexMethod(allowFailure = true) {
-        searchPackages("com.tencent.mm.plugin.sns.ui.improve.item.click")
-        matcher {
-            paramCount(2)
-            paramTypes("android.view.MenuItem", "int")
-            returnType(Void.TYPE)
-            usingStrings(
-                "onMMMenuItemSelected",
-                "com.tencent.mm.plugin.sns.ui.improve.item.click.BaseImproveClick${'$'}register${'$'}2"
-            )
-        }
-    }
-    private val methodImproveOnItemSelectedRegister3 by dexMethod(allowFailure = true) {
-        searchPackages("com.tencent.mm.plugin.sns.ui.improve.item.click")
-        matcher {
-            paramCount(2)
-            paramTypes("android.view.MenuItem", "int")
-            returnType(Void.TYPE)
-            usingStrings(
-                "onMMMenuItemSelected",
-                "com.tencent.mm.plugin.sns.ui.improve.item.click.BaseImproveClick${'$'}register${'$'}3"
-            )
-        }
-    }
-    private val methodImproveMultiPhotoOnItemSelected by dexMethod(allowFailure = true) {
-        searchPackages("com.tencent.mm.plugin.sns.ui.improve.item.click")
-        matcher {
-            paramCount(2)
-            paramTypes("android.view.MenuItem", "int")
-            returnType(Void.TYPE)
-            usingStrings(
-                "onMMMenuItemSelected",
-                "com.tencent.mm.plugin.sns.ui.improve.item.click.ImproveMultiPhotoClick${'$'}register${'$'}1${'$'}1${'$'}1"
-            )
-        }
-    }
+    private val methodImproveRegisterFirst by dexMethod()
+    private val methodImproveRegisterSecond by dexMethod()
+    private val methodImproveMultiPhoto by dexMethod()
+    private val methodImproveBottomSheet by dexMethod()
     private val methodSnsInfoStorage by dexMethod {
         matcher {
             paramCount(1)
@@ -125,28 +94,55 @@ object WeMomentsContextMenuApi : ApiFeature(), IResolveDex {
             returnType("com.tencent.mm.plugin.sns.storage.SnsInfo")
         }
     }
+
+    override fun resolveDex(dexKit: WuyuDexBridge) {
+        val select = methodOnItemSelected.data
+        // The log strings retain the source names even when the listener classes
+        // move to obfuscated packages. Each wrapper forwards to the same selector.
+        fun DexMethodDelegate.resolveWrapper(marker: String, optional: Boolean = false) =
+            find(dexKit, allowFailure = optional) {
+                matcher {
+                    name = select.name
+                    paramTypes("android.view.MenuItem", "int")
+                    returnType = "void"
+                    usingEqStrings("onMMMenuItemSelected", "com.tencent.mm.plugin.sns.ui.improve.item.click.$marker")
+                    addInvoke {
+                        declaredClass = select.declaredClassName
+                        name = select.name
+                        paramTypes("android.view.MenuItem", "int")
+                        returnType = "void"
+                    }
+                }
+            }
+
+        val bottomSheet = methodImproveBottomSheet.resolveWrapper("BaseImproveClick\$showBottomSheetMenu\$2", optional = true)
+        val first = if (bottomSheet) 3 else 2
+        val hasWrappers = methodImproveRegisterFirst.resolveWrapper("BaseImproveClick\$register\$$first", optional = !bottomSheet)
+        if (hasWrappers) {
+            methodImproveRegisterSecond.resolveWrapper("BaseImproveClick\$register\$${first + 1}")
+            methodImproveMultiPhoto.resolveWrapper("ImproveMultiPhotoClick\$register\$1\$1\$1")
+        } else {
+            val reason = "No improved timeline selection wrappers"
+            methodImproveRegisterSecond.setPlaceholderDescriptor(true, reason)
+            methodImproveMultiPhoto.setPlaceholderDescriptor(true, reason)
+        }
+    }
+
     override fun onEnable() {
-        methodOnCreateMenu.method.hookAfter {
+        methodOnCreateMenu.hookAfter {
             handleCreateMenu(this)
         }
 
-        methodOnItemSelected.method.hookAfter {
+        methodOnItemSelected.hookAfter {
             handleSelectMenu(this)
         }
 
-        hookOptionalImproveSelect(methodImproveOnItemSelectedRegister2, "register2")
-        hookOptionalImproveSelect(methodImproveOnItemSelectedRegister3, "register3")
-        hookOptionalImproveSelect(methodImproveMultiPhotoOnItemSelected, "multiPhoto")
-    }
-
-    private fun hookOptionalImproveSelect(target: DexMethodDelegate, label: String) {
-        runCatching {
-            if (target.isPlaceholder) return
-            target.method.hookAfter {
+        // Consume only our own IDs before forwarding. Hooking both the wrapper
+        // and its downstream listener after dispatch would run an action twice.
+        for (target in listOf(methodImproveRegisterFirst, methodImproveRegisterSecond, methodImproveMultiPhoto, methodImproveBottomSheet)) {
+            if (!target.isPlaceholder) target.hookBefore {
                 handleSelectMenu(this)
             }
-        }.onFailure {
-            WeLogger.w(TAG, "Improve Moments menu item selected hook unavailable ($label): ${it.message}")
         }
     }
 
@@ -218,6 +214,7 @@ object WeMomentsContextMenuApi : ApiFeature(), IResolveDex {
     private fun resolveImproveContext(listener: Any): MomentsContext? {
         val click = findObjectInFields(listener) { obj -> hasImproveInfoField(obj) } ?: return null
         val activity = click.reflekt().firstFieldOrNull {
+            superclass()
             type { Context::class.java.isAssignableFrom(it) }
         }?.get() as? Activity ?: return null
 
