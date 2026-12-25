@@ -642,7 +642,7 @@ private fun LakeHeading(title: String, onBack: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 35.sp, color = colors.text)
-            Text("2.1 修复版", color = colors.secondary, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("2.1 兼容修复版", color = colors.secondary, fontSize = 12.sp, lineHeight = 18.sp)
         }
         IconButton(
             onClick = { ThemeSettings.updateThemeMode(if (dark) AppThemeMode.LIGHT else AppThemeMode.DARK) },

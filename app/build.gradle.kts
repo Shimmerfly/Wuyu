@@ -257,7 +257,7 @@ val adbProvider = androidComponents.sdkComponents.adb
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(30)
+            output.versionCode.set(31)
             output.versionName.set("2.1")
         }
         variant.buildConfigFields!!.put("COMMIT_HASH", gitHash.map {
