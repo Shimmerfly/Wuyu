@@ -9,15 +9,15 @@ import dev.ujhhgtg.wekit.dexkit.abc.IResolveDex
 import dev.ujhhgtg.wekit.dexkit.dsl.dexField
 import dev.ujhhgtg.wekit.dexkit.dsl.dexMethod
 import dev.ujhhgtg.wekit.wuyudex.WuyuDexBridge
-import java.lang.reflect.Modifier
 import dev.ujhhgtg.wekit.features.api.ui.WeStartActivityApi
 import dev.ujhhgtg.wekit.features.core.FeatureCategoryIds
 import dev.ujhhgtg.wekit.features.core.SwitchFeature
-import java.util.Collections
-import java.util.WeakHashMap
 import dev.ujhhgtg.wekit.utils.HookParam
 import dev.ujhhgtg.wekit.utils.HostInfo
 import dev.ujhhgtg.wekit.utils.android.showToast
+import java.lang.reflect.Modifier
+import java.util.Collections
+import java.util.WeakHashMap
 
 object DisableMomentsFolding : SwitchFeature(), IResolveDex {
     override val technicalId = "禁用朋友圈折叠"
@@ -77,6 +77,10 @@ object DisableMomentsFolding : SwitchFeature(), IResolveDex {
     // used by the native details page. Both the view-type selector and footer read this state.
     private val expanded = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Any, Boolean>()))
 
+    private val readingPage = ThreadLocal<Boolean>()
+    @Volatile var lastPage = "尚未读取新版朋友圈时间线"
+        private set
+
     override fun onEnable() {
         val readId = getSnsId.method
         val isGroup = isFoldGroup.method
@@ -88,36 +92,67 @@ object DisableMomentsFolding : SwitchFeature(), IResolveDex {
         val createTime = getCreateTime.method
         val isAd = isAdRow.method
         isFoldGroup.hookBefore {
-            if (thisObject in expanded) result = false
+            if (readingPage.get() != true && thisObject in expanded) result = false
         }
         groupStructure.hookBefore {
-            if (thisObject in expanded) result = null
+            if (readingPage.get() != true && thisObject in expanded) result = null
         }
         pageList.hookAfter {
             val page = result as? List<*> ?: return@hookAfter
-            if (page.isEmpty() || page.any { !model.isInstance(it) }) return@hookAfter
-            if (page.none { isGroup.invoke(it) == true }) return@hookAfter
-            val originals = page.filterNotNull()
-            val timeline = expandCachedMomentsGroups(
-                page = originals,
-                idOf = { readId.invoke(it) as Long },
-                isGroup = { isGroup.invoke(it) == true },
-                isAd = { isAd.invoke(it) == true },
-                memberIds = { row ->
-                    val proto = structure.invoke(row)
-                    val raw = proto?.let { members.get(it) } as? List<*>
-                    raw?.takeIf { it.all { id -> id is Long } }?.filterIsInstance<Long>()
-                },
-                loadCached = { id -> loadFeed.invoke(thisObject, id)?.takeIf(model::isInstance) },
-                comparator = compareByDescending<Any> { createTime.invoke(it) as Int }
-                    .thenByDescending { sortId.invoke(it) as String },
-                showAsPost = { expanded.add(it) },
-            )
-            if (timeline !== originals) result = timeline
+            if (page.isEmpty() || readingPage.get() == true) return@hookAfter
+            // Read unmodified flags even when the host returns the very same model on refresh.
+            // Otherwise our own presentation hooks hide the original group on its second visit.
+            readingPage.set(true)
+            try {
+                val originals = page.filterIsInstance(model)
+                if (originals.isEmpty()) return@hookAfter
+                val complete = mutableListOf<Any>()
+                var groups = 0
+                var misses = 0
+                val timeline = expandCachedMomentsGroups(
+                    page = originals,
+                    idOf = { readId.invoke(it) as Long },
+                    isGroup = { isGroup.invoke(it) == true },
+                    isAd = { isAd.invoke(it) == true },
+                    memberIds = { row ->
+                        groups++
+                        val proto = structure.invoke(row)
+                        val raw = proto?.let { members.get(it) } as? List<*>
+                        raw?.takeIf { it.all { id -> id is Long } }?.filterIsInstance<Long>()
+                    },
+                    loadCached = { id ->
+                        loadFeed.invoke(thisObject, id)?.takeIf(model::isInstance).also { if (it == null) misses++ }
+                    },
+                    comparator = compareByDescending<Any> { createTime.invoke(it) as Int }
+                        .thenByDescending { sortId.invoke(it) as String },
+                    showAsPost = { complete.add(it) },
+                )
+                if (timeline !== originals) {
+                    // New hosts may interleave non-post rows. Keep their order and positions.
+                    val merged = ArrayList<Any?>(timeline)
+                    if (originals.size != page.size) page.forEachIndexed { index, row ->
+                        if (!model.isInstance(row)) merged.add(index.coerceAtMost(merged.size), row)
+                    }
+                    result = merged
+                }
+                synchronized(expanded) {
+                    if (expanded.isNotEmpty()) {
+                        originals.forEach(expanded::remove)
+                        if (timeline !== originals) timeline.forEach(expanded::remove)
+                    }
+                    expanded.addAll(complete)
+                }
+                lastPage = "原动态 ${originals.size}，显示 ${timeline.size}；完整展开 ${complete.size}/$groups 组，未命中本地缓存 $misses 条"
+            } finally {
+                readingPage.remove()
+            }
         }
     }
 
-    override fun onDisable() = expanded.clear()
+    override fun onDisable() {
+        expanded.clear()
+        lastPage = "已关闭"
+    }
 }
 
 // The legacy Activity is a separate opt-in, not an implementation of unfolding.
