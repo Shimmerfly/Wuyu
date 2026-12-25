@@ -32,7 +32,6 @@ import dev.ujhhgtg.wekit.utils.WeLogger
 import dev.ujhhgtg.wekit.utils.reflection.bool
 import dev.ujhhgtg.wekit.utils.reflection.int
 import dev.ujhhgtg.wekit.wuyudex.WuyuDexBridge
-import dev.ujhhgtg.wekit.wuyudex.query.enums.StringMatchType
 import java.lang.reflect.Modifier
 
 object WeSettingsInjector : ApiFeature(), IResolveDex, WeChatInputBarApi.IInputBarListener {
@@ -56,20 +55,7 @@ object WeSettingsInjector : ApiFeature(), IResolveDex, WeChatInputBarApi.IInputB
             }
         }
     }
-    private val classBaseSettingItem by dexClass(allowFailure = true) {
-        matcher {
-            usingEqStrings("", "activity", "context", "intent")
-
-            addMethod {
-                name = "<init>"
-                paramTypes("androidx.appcompat.app.AppCompatActivity")
-            }
-
-            addInterface {
-                className("com.tencent.mm.plugin.newtips.model", StringMatchType.StartsWith)
-            }
-        }
-    }
+    private val classBaseSettingItem by dexClass()
     private val classBaseSettingSwitchItem by dexClass(allowFailure = true) {
         matcher {
             usingEqStrings("activity", "context", "itemView", "1", "0")
@@ -161,6 +147,40 @@ object WeSettingsInjector : ApiFeature(), IResolveDex, WeChatInputBarApi.IInputB
 
     @SuppressLint("NonUniqueDexKitData")
     override fun resolveDex(dexKit: WuyuDexBridge) {
+        val accountGroup = dexKit.getClassData("com.tencent.mm.plugin.setting.ui.setting_new.settings.SettingGroupAccountInfo")
+        if (accountGroup == null) {
+            classBaseSettingItem.setPlaceholderDescriptor(true, "Modern account settings group is absent")
+        } else {
+            // The new-tips interface can be obfuscated. Match its contract on the
+            // actual settings hierarchy, where a missing proxy base is a hard error.
+            classBaseSettingItem.find(dexKit) {
+                searchInClass(generateSequence(accountGroup.superClass) { it.superClass }.toList())
+                matcher {
+                    usingEqStrings("", "activity", "context", "intent")
+                    addMethod {
+                        name = "<init>"
+                        paramTypes("androidx.appcompat.app.AppCompatActivity")
+                    }
+                    addMethod {
+                        paramTypes("android.content.Context", "android.content.Intent")
+                        returnType = "void"
+                        usingEqStrings("context", "intent")
+                    }
+                    addInterface {
+                        addMethod {
+                            name = "getPath"
+                            paramCount = 0
+                            returnType = "java.lang.String"
+                        }
+                        addMethod {
+                            paramCount = 0
+                            returnType = "android.view.View"
+                        }
+                    }
+                }
+            }
+        }
+
         val prefClass = dexKit.findClass {
             matcher { className = PREFERENCE_CLASS_NAME }
         }.single()
@@ -233,11 +253,12 @@ object WeSettingsInjector : ApiFeature(), IResolveDex, WeChatInputBarApi.IInputB
 
         runCatching {
             injectLegacy()
-        }.onFailure { WeLogger.w(TAG, "failed to inject into legacy settings") }
+        }.onFailure { WeLogger.w(TAG, "failed to inject into legacy settings", it) }
 
+        if (classBaseSettingItem.isPlaceholder) return
         runCatching {
             injectModern()
-        }.onFailure { WeLogger.w(TAG, "failed to inject into modern settings") }
+        }.onFailure { WeLogger.w(TAG, "failed to inject into modern settings", it) }
     }
 
     override fun onDisable() {
