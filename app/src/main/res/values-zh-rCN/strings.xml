@@ -1955,6 +1955,14 @@
     <string name="read_receipts_test_connection">测试连接</string>
     <string name="read_receipts_invalid_third_party_url">错误：第三方服务器必须是有效的 HTTP(S) 地址</string>
     <string name="read_receipts_server_connection_succeeded">服务器连接成功</string>
+    <string name="receipt_error_timeout">连接超时，检查网络和服务端响应</string>
+    <string name="receipt_error_dns">域名无法解析，检查地址或临时服务是否已失效</string>
+    <string name="receipt_error_tls">HTTPS 校验失败，检查证书、域名和系统时间</string>
+    <string name="receipt_error_connect">无法连接，检查服务器是否启动及端口是否正确</string>
+    <string name="receipt_error_transport">网络策略不支持此连接，请使用有效的 HTTPS 地址</string>
+    <string name="receipt_error_http">HTTP %1$d，请检查服务路径和访问权限</string>
+    <string name="receipt_error_response">返回的不是有效的已读计数，请检查接口或网关</string>
+    <string name="receipt_error_io">连接中断，请检查网络后重试</string>
     <string name="read_receipts_server_connection_failed">服务器连接失败</string>
     <string name="read_receipts_connection_test_pending">正在测试服务器连接…</string>
     <string name="chat_emoji_game_scissors">剪刀</string>

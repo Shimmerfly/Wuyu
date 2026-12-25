@@ -63,10 +63,20 @@ private fun ReadReceiptsHomeScreen(onFinish: () -> Unit) {
     var sendMode by rememberSaveable { mutableIntStateOf(ReadReceipts.sendMode) }
     var triggerPrefix by rememberSaveable { mutableStateOf(ReadReceipts.triggerPrefix) }
     var testing by remember { mutableStateOf(false) }
-    var feedbackRes by rememberSaveable { mutableIntStateOf(0) }
+    var feedbackRes by remember { mutableIntStateOf(0) }
+    var failureDetail by remember { mutableIntStateOf(0) }
+    var httpCode by remember { mutableIntStateOf(0) }
+    var probe by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val deployment by LocalReceiptDeployment.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(deployment.endpoint) {
-        url = ReadReceipts.configuration().thirdPartyUrl
+        val effective = ReadReceipts.configuration().thirdPartyUrl
+        if (url != effective) {
+            probe?.cancel()
+            probe = null
+            testing = false
+            feedbackRes = 0
+            url = effective
+        }
     }
 
     M3ListScaffold(
@@ -82,7 +92,7 @@ private fun ReadReceiptsHomeScreen(onFinish: () -> Unit) {
                         value = url,
                         valueHint = stringResource(R.string.read_receipts_server_url),
                         onValueChange = { value ->
-                            val normalized = if (value.isEmpty()) "" else normalizeThirdPartyReadReceiptEndpoint(value)
+                            val normalized = if (value.isBlank()) "" else receiptServerInput(value)
                             if (normalized == null) {
                                 feedbackRes = R.string.read_receipts_invalid_third_party_url
                             } else {
@@ -103,19 +113,41 @@ private fun ReadReceiptsHomeScreen(onFinish: () -> Unit) {
                 item {
                     BaseWidget(
                         iconPlaceholder = false,
-                        title = stringResource(R.string.read_receipts_test_connection),
-                        enabled = !testing && url.isNotEmpty(),
+                        title = stringResource(if (testing) R.string.dialog_cancel else R.string.read_receipts_test_connection),
+                        enabled = testing || url.isNotEmpty(),
                         onClick = {
+                            if (testing) {
+                                probe?.cancel()
+                                probe = null
+                                testing = false
+                                feedbackRes = 0
+                                return@BaseWidget
+                            }
                             testing = true
                             feedbackRes = 0
-                            ReadReceipts.testThirdPartyEndpoint(url, scope) { result ->
+                            probe = ReadReceipts.testThirdPartyEndpoint(url, scope) { result ->
+                                probe = null
+                                result.exceptionOrNull()?.let { failure ->
+                                    httpCode = (failure as? ReceiptHttpError)?.code ?: 0
+                                    failureDetail = when (readReceiptNetworkFailureCategory(failure)) {
+                                        "timeout" -> R.string.receipt_error_timeout
+                                        "dns" -> R.string.receipt_error_dns
+                                        "tls" -> R.string.receipt_error_tls
+                                        "connect" -> R.string.receipt_error_connect
+                                        "transport" -> R.string.receipt_error_transport
+                                        "http" -> R.string.receipt_error_http
+                                        "response" -> R.string.receipt_error_response
+                                        else -> R.string.receipt_error_io
+                                    }
+                                }
                                 testing = false
                                 feedbackRes = if (result.isSuccess) {
                                     R.string.read_receipts_server_connection_succeeded
                                 } else {
                                     R.string.read_receipts_server_connection_failed
                                 }
-                            } ?: run {
+                            }
+                            if (probe == null) {
                                 testing = false
                                 feedbackRes = R.string.read_receipts_invalid_third_party_url
                             }
@@ -131,9 +163,14 @@ private fun ReadReceiptsHomeScreen(onFinish: () -> Unit) {
                         ) {
                             if (testing) CircularProgressIndicator(modifier = Modifier.size(20.dp))
                             Text(
-                                text = stringResource(
-                                    if (testing) R.string.read_receipts_connection_test_pending else feedbackRes,
-                                ),
+                                text = when {
+                                    testing -> stringResource(R.string.read_receipts_connection_test_pending)
+                                    feedbackRes == R.string.read_receipts_server_connection_failed ->
+                                        stringResource(feedbackRes) + " · " +
+                                            if (httpCode != 0) stringResource(failureDetail, httpCode)
+                                            else stringResource(failureDetail)
+                                    else -> stringResource(feedbackRes)
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (feedbackRes == R.string.read_receipts_invalid_third_party_url ||
                                     feedbackRes == R.string.read_receipts_server_connection_failed

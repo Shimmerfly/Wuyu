@@ -27,7 +27,6 @@ import dev.ujhhgtg.wekit.data.KvStore.prefOption
 import dev.ujhhgtg.wekit.utils.HookParam
 import dev.ujhhgtg.wekit.utils.WeLogger
 import dev.ujhhgtg.wekit.utils.android.showToast
-import dev.ujhhgtg.wekit.utils.serialization.DefaultJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,8 +43,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
@@ -55,27 +52,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.milliseconds
-
-fun readReceiptNetworkFailureCategory(failure: Throwable): String = when (failure) {
-    is SocketTimeoutException -> "timeout"
-    is UnknownHostException -> "dns"
-    is SSLException -> "tls"
-    is ConnectException -> "connect"
-    is IOException -> "io"
-    else -> "response"
-}
 
 class ReadReceiptError(
     @StringRes private val id: Int,
@@ -112,7 +95,6 @@ object ReadReceipts : ClickableFeature(),
 
     private val configurationLock = Any()
 
-    @Volatile
     private var loadedConfiguration: ReadReceiptsConfiguration? = null
 
     private const val RECORD_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000
@@ -122,38 +104,50 @@ object ReadReceipts : ClickableFeature(),
     private const val MAX_CONTENT_BYTES = 16 * 1024
     private const val MAX_REGISTRATION_BODY_BYTES = 20 * 1024
 
-    fun configuration(): ReadReceiptsConfiguration {
+    // The tunnel belongs to this process. Never replace a durable server address with a
+    // short-lived endpoint that is already dead after a force stop or process restart.
+    private var temporaryEndpoint: String? = null
+
+    fun useTemporaryServer(endpoint: String) = synchronized(configurationLock) {
+        temporaryEndpoint = requireNotNull(normalizeThirdPartyReadReceiptEndpoint(endpoint))
+    }
+
+    fun releaseTemporaryServer(endpoint: String): Boolean = synchronized(configurationLock) {
+        if (temporaryEndpoint != endpoint) return@synchronized false
+        temporaryEndpoint = null
+        true
+    }
+
+    fun configuration(): ReadReceiptsConfiguration = synchronized(configurationLock) {
+        val saved = storedConfiguration()
+        temporaryEndpoint?.let { saved.copy(thirdPartyUrl = it) } ?: saved
+    }
+
+    // Caller holds configurationLock. The deployment override never enters this cache.
+    private fun storedConfiguration(): ReadReceiptsConfiguration {
         loadedConfiguration?.let { return it }
-        return synchronized(configurationLock) {
-            loadedConfiguration?.let { return@synchronized it }
-            val serialized = serializedConfiguration
-            val persisted = serialized.takeIf(String::isNotBlank)
-                ?.let(ReadReceiptsConfigurationCodec::decode)
-            val value = when {
-                persisted != null -> persisted
-                serialized.isBlank() -> migrateLegacyConfiguration()
-                else -> ReadReceiptsConfiguration()
-            }
-            if (persisted == null) {
-                serializedConfiguration = ReadReceiptsConfigurationCodec.encode(value)
-            }
-            loadedConfiguration = value
-            value
-        }
+        val serialized = serializedConfiguration
+        val persisted = serialized.takeIf(String::isNotBlank)?.let(ReadReceiptsConfigurationCodec::decode)
+        val value = persisted ?: if (serialized.isBlank()) migrateLegacyConfiguration() else ReadReceiptsConfiguration()
+        if (persisted == null) serializedConfiguration = ReadReceiptsConfigurationCodec.encode(value)
+        loadedConfiguration = value
+        return value
     }
 
     fun saveConfiguration(value: ReadReceiptsConfiguration) {
-        val encoded = ReadReceiptsConfigurationCodec.encode(value)
-        val canonical = ReadReceiptsConfigurationCodec.decode(encoded)!!
         synchronized(configurationLock) {
+            val keepSession = value.thirdPartyUrl == temporaryEndpoint
+            val durable = if (keepSession) value.copy(thirdPartyUrl = storedConfiguration().thirdPartyUrl) else value
+            val encoded = ReadReceiptsConfigurationCodec.encode(durable)
             serializedConfiguration = encoded
-            loadedConfiguration = canonical
+            loadedConfiguration = ReadReceiptsConfigurationCodec.decode(encoded)!!
+            if (!keepSession) temporaryEndpoint = null
         }
     }
 
     private fun migrateLegacyConfiguration(): ReadReceiptsConfiguration {
         return ReadReceiptsConfiguration(
-            thirdPartyUrl = normalizeThirdPartyReadReceiptEndpoint(
+            thirdPartyUrl = receiptServerInput(
                 KvStore.getStringOrDef("read_receipts_third_party_url", ""),
             ) ?: "",
             pollIntervalSecs = KvStore.getIntOrDef("read_receipts_poll_interval", 5)
@@ -247,72 +241,16 @@ object ReadReceipts : ClickableFeature(),
         if (isActive) resume(value)
     }
 
-    private suspend fun executeCancellable(request: Request): Response =
-        suspendCancellableCoroutine { continuation ->
-            val call = httpClient.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(e)
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    if (continuation.isActive) {
-                        continuation.resume(response) { _, cancelledResponse, _ ->
-                            cancelledResponse.close()
-                        }
-                    } else {
-                        response.close()
-                    }
-                }
-            })
-        }
-
-    /** Queries the distinct-IP read count for a persisted record. Returns null on any failure. */
-    private suspend fun fetchCount(record: ReadReceiptRecord): Int? {
-        val endpoint = record.endpoint
-        val request = runCatching {
-            Request.Builder()
-                .url("$endpoint/count?wxId=${record.wxId}&id=${record.id}")
-                .get()
-                .build()
-        }.getOrElse {
-            WeLogger.w(TAG, "invalid count endpoint (response)")
-            return null
-        }
-        return suspendCancellableCoroutine { continuation ->
-            val call = httpClient.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (!call.isCanceled()) {
-                        WeLogger.w(
-                            TAG,
-                            "count request failed (${readReceiptNetworkFailureCategory(e)})",
-                        )
-                    }
-                    continuation.resumeIfActive(null)
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    response.use {
-                        if (!it.isSuccessful) {
-                            WeLogger.w(TAG, "count failed: HTTP ${it.code}")
-                            continuation.resumeIfActive(null)
-                            return
-                        }
-                        val count = runCatching {
-                            DefaultJson.parseToJsonElement(it.body.string())
-                                .jsonObject["count"]
-                                ?.jsonPrimitive
-                                ?.content
-                                ?.toIntOrNull()
-                        }.getOrNull()
-                        continuation.resumeIfActive(count)
-                    }
-                }
-            })
-        }
+    /** Historical records keep their original endpoint, even when the current server changes. */
+    private suspend fun fetchCount(record: ReadReceiptRecord): Int? = try {
+        httpClient.queryReceiptCount(receiptCountRequest(record.endpoint, record.wxId, record.id))
+    } catch (failure: IOException) {
+        currentCoroutineContext().ensureActive()
+        WeLogger.w(TAG, "count request failed (${readReceiptNetworkFailureCategory(failure)})")
+        null
+    } catch (failure: IllegalArgumentException) {
+        WeLogger.w(TAG, "invalid count endpoint (response)")
+        null
     }
 
     // ── Live "已读 x 人" state ─────────────────────────────────────────────────
@@ -835,15 +773,11 @@ object ReadReceipts : ClickableFeature(),
         onResult: (Result<Unit>) -> Unit,
     ): Job? {
         val endpoint = normalizeThirdPartyReadReceiptEndpoint(value) ?: return null
-        return scope.launch {
-            val request = Request.Builder()
-                .url("$endpoint/count?wxId=wekit-health-check&id=${"0".repeat(64)}")
-                .get()
-                .build()
+        return scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                executeCancellable(request).use { response ->
-                    check(response.isSuccessful) { "HTTP ${response.code}" }
-                }
+                val request = receiptCountRequest(endpoint, "wekit-health-check", "0".repeat(64))
+                httpClient.queryReceiptCount(request)
+                Unit
             }
             currentCoroutineContext().ensureActive()
             withContext(Dispatchers.Main.immediate) {

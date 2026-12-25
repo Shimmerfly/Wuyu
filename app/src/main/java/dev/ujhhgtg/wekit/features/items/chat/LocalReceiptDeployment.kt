@@ -38,7 +38,6 @@ object LocalReceiptDeployment {
     @Volatile private var call: okhttp3.Call? = null
     private var process: Process? = null
     private var server: LocalReceiptServer? = null
-    private var previousUrl: String? = null
     private var ownedUrl = ""
     private var enabledByDeployment = false
     private val root get() = File(HostInfo.application.filesDir, "wuyu-local-receipts")
@@ -183,9 +182,8 @@ object LocalReceiptDeployment {
                 val endpoint = checkNotNull(verifiedEndpoint) { "两种连接均未通过，未启用地址；点击复制部署诊断查看原因" }
                 check(WeApi.selfWxId == account) { "账号已切换，请重新部署" }
                 checkNotNull(server).publicBase = endpoint
-                previousUrl = ReadReceipts.configuration().thirdPartyUrl
                 ownedUrl = endpoint
-                ReadReceipts.saveConfiguration(ReadReceipts.configuration().copy(thirdPartyUrl = endpoint))
+                ReadReceipts.useTemporaryServer(endpoint)
                 enabledByDeployment = !ReadReceipts.isEnabled
                 ReadReceipts.isEnabled = true
                 mutable.value = LocalReceiptDeploymentState(downloaded = true, running = true,
@@ -198,7 +196,8 @@ object LocalReceiptDeployment {
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
               catch (error: Exception) {
-                mutable.value = mutable.value.copy(busy = false, running = false, endpoint = "", message = error.message ?: "部署失败",
+                // Publish the cleared endpoint only after cleanup has restored the saved URL.
+                mutable.value = mutable.value.copy(busy = true, running = false, message = error.message ?: "部署失败",
                     diagnostics = mutable.value.diagnostics.ifEmpty { ReceiptTunnelOutput.redact(error.toString()) })
             } finally {
                 cleanup()
@@ -228,11 +227,10 @@ object LocalReceiptDeployment {
                 dev.ujhhgtg.wekit.utils.WeLogger.e("LocalReceiptDeployment", "server cleanup failed", it)
             }
         }
-        if (ownedUrl.isNotBlank() && ReadReceipts.configuration().thirdPartyUrl == ownedUrl) {
-            ReadReceipts.saveConfiguration(ReadReceipts.configuration().copy(thirdPartyUrl = previousUrl.orEmpty()))
-            if (enabledByDeployment) ReadReceipts.isEnabled = false
+        if (ownedUrl.isNotBlank() && ReadReceipts.releaseTemporaryServer(ownedUrl) && enabledByDeployment) {
+            ReadReceipts.isEnabled = false
         }
-        ownedUrl = ""; previousUrl = null; enabledByDeployment = false
+        ownedUrl = ""; enabledByDeployment = false
     }
 
     private suspend fun stopTunnel() = withContext(NonCancellable + Dispatchers.IO) {

@@ -21,6 +21,9 @@ object ReadReceiptsConfigurationCodec {
         return buildJsonObject {
             put("version", SCHEMA_VERSION)
             put("thirdPartyUrl", value.thirdPartyUrl)
+            // Keep v2 backward-compatible, but never strip a proxy directory named "health"
+            // a second time when the user originally pasted /health/register.
+            put("urlIsBase", true)
             put("pollIntervalSecs", value.pollIntervalSecs)
         }.toString()
     }
@@ -31,7 +34,7 @@ object ReadReceiptsConfigurationCodec {
         require(version == 1 || version == SCHEMA_VERSION)
         val url = objectValue["thirdPartyUrl"]?.stringOrNull()
             ?: error("missing third-party URL")
-        validate(
+        val saved = validate(
             ReadReceiptsConfiguration(
                 // Older snapshots could retain an invalid inactive URL; leave it unconfigured.
                 thirdPartyUrl = if (version == 1) {
@@ -43,6 +46,8 @@ object ReadReceiptsConfigurationCodec {
                     ?: error("missing poll interval"),
             ),
         )
+        if (objectValue["urlIsBase"] == JsonPrimitive(true) || saved.thirdPartyUrl.isEmpty()) saved
+        else saved.copy(thirdPartyUrl = receiptServerInput(saved.thirdPartyUrl) ?: saved.thirdPartyUrl)
     }.getOrNull()
 
     private fun validate(value: ReadReceiptsConfiguration): ReadReceiptsConfiguration {

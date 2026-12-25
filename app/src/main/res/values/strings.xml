@@ -2006,6 +2006,14 @@
     <string name="read_receipts_test_connection">Test connection</string>
     <string name="read_receipts_invalid_third_party_url">Error: the third-party server must be a valid HTTP(S) URL.</string>
     <string name="read_receipts_server_connection_succeeded">Server connection succeeded</string>
+    <string name="receipt_error_timeout">Connection timed out. Check network and service availability.</string>
+    <string name="receipt_error_dns">DNS lookup failed. Check the address or relaunch an expired temporary service.</string>
+    <string name="receipt_error_tls">TLS verification failed. Check certificate, hostname, and system time.</string>
+    <string name="receipt_error_connect">Cannot connect. Check the server and port.</string>
+    <string name="receipt_error_transport">Unsupported transport. Use a valid HTTPS endpoint.</string>
+    <string name="receipt_error_http">HTTP %1$d. Check server path and access.</string>
+    <string name="receipt_error_response">The response is not a valid receipt count. Check the API or gateway.</string>
+    <string name="receipt_error_io">Connection interrupted. Check your network and retry.</string>
     <string name="read_receipts_server_connection_failed">Server connection failed</string>
     <string name="read_receipts_connection_test_pending">Testing the server connection…</string>
     <string name="chat_emoji_game_scissors">Scissors</string>
